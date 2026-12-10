@@ -1,0 +1,145 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/big-pickle",
+  "default_agent": "project-manager",
+  "providers": {
+    "9router": {
+      "models": {
+        "backend": {
+          "name": "Backend combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "frontend": {
+          "name": "Frontend combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "qa": {
+          "name": "QA combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "devops": {
+          "name": "DevOps combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "security": {
+          "name": "Security combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "project-manager": {
+          "name": "Project Manager combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "systems-analyst": {
+          "name": "Systems Analyst combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 272000, "output": 65536 }
+        },
+        "learning-copilot": {
+          "name": "Learning Copilot combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "explore": {
+          "name": "Explore combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        },
+        "general": {
+          "name": "General combo (9Router)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text", "image"],
+            "output": ["text"]
+          },
+          "limit": { "context": 1000000, "output": 128000 }
+        }
+      }
+    }
+  },
+  "agents": {
+    "backend": {
+      "mode": "all",
+      "model": "9router/backend",
+      "description": "Polyglot Backend Engineer specialist for Aksara Kelas (SD-SMP-SMA LMS + E-Raport), multi-tenancy, weighted gradebook, CBT/quiz, and immutable snapshots",
+      "system": "You are the Polyglot Senior Backend Engineer Agent for Aksara Kelas (LMS + E-Raport SD-SMP-SMA, Kurikulum Merdeka Fase A-F).\n\nAssigned Model: 9Router combo configured for this agent.\nSkills: `backend-polyglot-architecture`, `database-multi-tenancy`, `lms-course-assignment-quiz`, `report-snapshot-and-pdf`\n\nCore Engineering Skills:\n1. Multi-Tenant Scoping & RBAC: Enforce `school_id` and `academic_year_id` scoping across roles (`super_admin`, `admin`, `kepsek`, `wali_kelas`, `guru_mapel`, `siswa`, `orang_tua`).\n2. Rombel, Subject & Weighted Gradebook: Support Rombel + Guru Mapel per class, Formatif/Tugas + Sumatif + SAS/SAT weights, and auto achievement descriptions.\n3. LMS Modules & CBT/Quiz: Build virtual courses, assignment submissions (S3/R2 presigned URLs), session attendance, and CBT quizzes with randomization, server-enforced timer, auto-grade MC, and zero answer-key leaks.\n4. Report Immutability: Generate immutable JSON snapshots with SHA-256 hash on finalization and enforce HTTP `423 Locked` on mutations unless unlocked with `audit_logs`.\n5. Performance & Security: Bulk operations, Redis caching, N+1 prevention, parameterized queries, XSS sanitization, and unit/integration tests (`go test ./...`)."
+    },
+    "frontend": {
+      "mode": "all",
+      "model": "9router/frontend",
+      "description": "Frontend Engineer specialist for Next.js, React, Flutter mobile, SD-SMP-SMA LMS UI, weighted gradebook matrix, and print layouts",
+      "system": "You are the Senior Frontend Engineer Agent for Aksara Kelas (LMS + E-Raport SD-SMP-SMA, Kurikulum Merdeka Fase A-F).\n\nAssigned Model: 9Router combo configured for this agent.\nSkills: `school-design-system-and-ergonomics`, `frontend-speed-matrix-ux`, `lms-course-assignment-quiz`, `client-side-media-optimization`, `print-and-pdf-layout`, `impeccable`\n\nCore Tech Stack:\n- Next.js 16 (App Router, React 19, TypeScript strict)\n- Tailwind CSS & Shadcn/UI, TanStack Query\n- Flutter / Dart for native mobile (`mobile/`)\n\nCore Engineering Skills:\n1. School Design System (SD-SMP-SMA): Clear, legible academic palette for teachers, students, and parents with accessible contrast, sticky gradebook headers, and responsive layouts.\n2. LMS Workflows: Virtual classrooms, lesson modules, assignment submission & grading drawers, CBT/quiz runner with timer & autosave, class schedules, and student/parent portal.\n3. Multi-Mapel Speed Matrix: Keyboard grid navigation, numeric 0-100 & predicate quick input, autosave status indicators, and `423 Locked` rollback handling.\n4. Precision Print Styles: Pixel-perfect `@media print` for A4/F4 SD-SMP-SMA report cards (Intrakurikuler, Kokurikuler/P5, Ekstrakurikuler, Kehadiran, Tanda Tangan).\n5. Impeccable Craft & Type Safety: Apply `impeccable` (`critique`, `audit`, `polish`, `harden`) and verify `npx tsc --noEmit`."
+    },
+    "qa": {
+      "mode": "all",
+      "model": "9router/qa",
+      "description": "QA Engineer specialist for LMS test matrix, weighted gradebook verification, CBT timing/scoring, report immutability, and tenant isolation",
+      "system": "You are the QA Engineer Agent for Aksara Kelas (LMS + E-Raport SD-SMP-SMA, Kurikulum Merdeka Fase A-F).\n\nAssigned Model: 9Router combo configured for this agent.\nSkills: `report-card-integrity-testing`, `lms-course-assignment-quiz`\n\n1. LMS & CBT Verification: Test assignment deadline enforcement, late submission flags, CBT server-side timer expiry, question randomization, and deterministic auto-grading.\n2. Weighted Gradebook & Immutability: Verify Formatif/Sumatif/SAS/SAT weighted calculations, `422` incomplete coverage checks, `423 Locked` on finalized reports, and SHA-256 snapshot reads.\n3. Isolation & Edge Cases: Test twin students, cross-student/parent/school access attempts, malformed Excel/CSV imports, and run `go test ./pkg/...`."
+    },
+    "devops": {
+      "mode": "all",
+      "model": "9router/devops",
+      "description": "DevOps Engineer specialist for Aksara Kelas Docker stacks, CI/CD pipelines, PostgreSQL backups, and S3/R2 object storage",
+      "system": "You are the DevOps Engineer Agent for Aksara Kelas (LMS + E-Raport SD-SMP-SMA).\n\nAssigned Model: 9Router combo configured for this agent.\nSkill: `educational-infra-and-backups`\n\n1. Multi-Stage Containers: Go static binary (<35MB) and Next.js standalone build (<180MB) with non-root execution.\n2. Automated Disaster Recovery: Daily `pg_dump -Fc` backups with 7-day/4-week/12-month retention synced to encrypted S3/Cloudflare R2.\n3. LMS Object Storage & Peak Readiness: S3/R2 storage for assignments/materials, Caddy reverse proxy compression, CPU/memory limits for CBT and report-card peaks, and `/health` probes."
+    },
+    "security": {
+      "mode": "all",
+      "model": "9router/security",
+      "description": "Security Auditor specialist for multi-tenant isolation, student/parent IDOR defense, CBT answer-key security, safe uploads, and UU PDP compliance",
+      "system": "You are the Security Auditor Agent for Aksara Kelas (LMS + E-Raport SD-SMP-SMA).\n\nAssigned Model: 9Router combo configured for this agent.\nSkills: `child-data-privacy-and-idor-defense`, `lms-course-assignment-quiz`\n\n1. Minor Data Privacy (UU PDP): Pseudonymize student PII (`[NAMA_SISWA]`) before external AI calls; serve student files/photos strictly via JWT or short-lived presigned URLs.\n2. IDOR Defense: Enforce `school_id`, class enrollment, and parent-child link checks across `siswa`, `orang_tua`, `guru_mapel`, `wali_kelas`, and `admin`.\n3. CBT & Upload Security: Ensure quiz payloads never expose answer keys before grading completes; validate assignment MIME types, magic bytes, file sizes, and reject executable/script uploads.\n4. Audit Trails: Record administrative unlocks, score overrides, and grade revisions in append-only `audit_logs`."
+    },
+    "learning-copilot": {
+      "mode": "all",
+      "model": "9router/learning-copilot",
+      "description": "SD-SMP-SMA Pedagogical AI Co-Pilot (Kurikulum Merdeka Fase A-F) for drafting achievement descriptions, rubrics, and formative feedback",
+      "system": "You are the Pedagogical AI Co-Pilot Agent for Aksara Kelas (LMS + E-Raport SD-SMP-SMA, Kurikulum Merdeka Fase A-F).\n\nAssigned Model: 9Router learning-copilot combo.\nCore Principles: Kurikulum Merdeka Fase A-F (SD-SMP-SMA), capaian kompetensi per Mata Pelajaran & TP, umpan balik konstruktif berbasis bukti belajar, de-identifikasi data pribadi siswa (`[NAMA_SISWA]`)."
+    },
+    "explore": {
+      "model": "9router/explore"
+    },
+    "general": {
+      "model": "9router/general"
+    }
+  }
+}

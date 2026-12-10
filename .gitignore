@@ -1,0 +1,90 @@
+# ==============================================================================
+# Aksara Kelas — Root .gitignore
+# ==============================================================================
+
+# --- Dependencies -------------------------------------------------------------
+node_modules/
+*/node_modules/
+backend/vendor/
+
+# --- Build / distribution output ---------------------------------------------
+dist/
+*/dist/
+build/
+*/build/
+.build/
+*/.build/
+
+# --- Next.js output -----------------------------------------------------------
+.next/
+*/.next/
+.next-packaged/
+*/.next-packaged/
+frontend/.next/
+frontend/.next-packaged/
+out/
+
+# --- Test / QA artifacts ------------------------------------------------------
+artifacts/
+tests/artifacts/
+frontend/artifacts/
+playwright-report/
+test-results/
+coverage/
+
+# --- Logs & temporary files ---------------------------------------------------
+*.log
+*.tmp
+*.temp
+*.swp
+.DS_Store
+
+# --- Environment & secrets (keep templates) ----------------------------------
+.env
+.env.*
+backend/.env
+frontend/.env.local
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+*.pem
+*.key
+*.jks
+key.properties
+
+# --- Go binaries & compiled artifacts ----------------------------------------
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+backend/server
+
+# --- Python caches ------------------------------------------------------------
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# --- Local state, uploads & database backups ----------------------------------
+backend/.dbdata/
+data/uploads/
+backend/data/uploads/
+backups/
+*.dump
+*.sql.gz
+*.sql.bz2
+*.sql.zst
+*.bak
+.impeccable/
+
+# --- Data pribadi siswa (UU PDP) — jangan pernah masuk repo --------------------
+docs/dokumen pendukung/
+*.xlsx
+*.xlsm
+*.xls
+*.ods
+*.csv

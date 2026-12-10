@@ -1,0 +1,242 @@
+services:
+  # ---------------------------------------------------------------------------
+  # Frontend Service (Next.js 16 Standalone Production Image < 180MB)
+  # ---------------------------------------------------------------------------
+  frontend:
+    container_name: aksarakelas-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8081/api/v1}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8081/api/v1}
+        NEXT_PUBLIC_API_KEY: ${NEXT_PUBLIC_API_KEY:-change-me}
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:8081/api/v1}
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8081/api/v1}
+      - NEXT_PUBLIC_API_KEY=${NEXT_PUBLIC_API_KEY:-change-me}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - aksarakelas-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+
+  # ---------------------------------------------------------------------------
+  # Backend Service (Go Gin REST API Minimal Alpine Image < 35MB)
+  # ---------------------------------------------------------------------------
+  backend:
+    container_name: aksarakelas-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - PORT=8080
+      # Default to development for local HTTP stack; set ENV=production in production.
+      - ENV=${ENV:-development}
+      # CORS allowed origins (comma-separated; override in production with school domain)
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3001,http://localhost:3000}
+      # DB environment variables (dual-compatibility DB_* & POSTGRES_*)
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-change-me}
+      - DB_NAME=${DB_NAME:-aksarakelas_db}
+      - DB_SSLMODE=${DB_SSLMODE:-disable}
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-change-me}
+      - POSTGRES_DB=${DB_NAME:-aksarakelas_db}
+      # Cache & Auth
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - JWT_SECRET=${JWT_SECRET:-change-me}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-me}
+      # Local HTTP localhost requires COOKIE_SECURE=false; set COOKIE_SECURE=true in production (HTTPS).
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - COOKIE_SAMESITE=${COOKIE_SAMESITE:-lax}
+      - API_SECRET_KEY=${API_SECRET_KEY:-change-me}
+      # Storage Engine (filesystem | s3 | minio)
+      - STORAGE_DRIVER=${STORAGE_DRIVER:-filesystem}
+      - STORAGE_LOCAL_DIR=${STORAGE_LOCAL_DIR:-data/uploads}
+      - UPLOAD_DIR=${UPLOAD_DIR:-${STORAGE_LOCAL_DIR:-data/uploads}}
+      # S3 / Cloudflare R2 / MinIO object storage (unified S3_* with MINIO_* fallback)
+      - S3_ENDPOINT=${S3_ENDPOINT:-${MINIO_ENDPOINT:-}}
+      - S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-${MINIO_PUBLIC_ENDPOINT:-}}
+      - S3_REGION=${S3_REGION:-us-east-1}
+      - S3_BUCKET=${S3_BUCKET:-${MINIO_BUCKET:-aksarakelas-media}}
+      - S3_ACCESS_KEY=${S3_ACCESS_KEY:-${MINIO_ACCESS_KEY:-}}
+      - S3_SECRET_KEY=${S3_SECRET_KEY:-${MINIO_SECRET_KEY:-}}
+      - S3_USE_SSL=${S3_USE_SSL:-${MINIO_USE_SSL:-false}}
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-${S3_ENDPOINT:-}}
+      - MINIO_PUBLIC_ENDPOINT=${MINIO_PUBLIC_ENDPOINT:-${S3_PUBLIC_ENDPOINT:-}}
+      - MINIO_BUCKET=${MINIO_BUCKET:-${S3_BUCKET:-aksarakelas-media}}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-${S3_ACCESS_KEY:-}}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-${S3_SECRET_KEY:-}}
+      - MINIO_USE_SSL=${MINIO_USE_SSL:-${S3_USE_SSL:-false}}
+    volumes:
+      - aksarakelas_uploads:/app/data/uploads
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - aksarakelas-net
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL 16 Database
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: aksarakelas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-aksarakelas_db}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
+      # Initdb requires an empty target dir; point PGDATA at a subfolder
+      # of the mounted volume to avoid "directory exists but is not empty".
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5433:5432"
+    volumes:
+      - aksarakelas_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-aksarakelas_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aksarakelas-net
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2048M
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # ---------------------------------------------------------------------------
+  # Redis Cache
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: aksarakelas-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - aksarakelas_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - aksarakelas-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+
+  # ---------------------------------------------------------------------------
+  # Caddy Reverse Proxy (Production Automatic HTTPS — opt-in via --profile prod)
+  # ---------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: aksarakelas-caddy
+    profiles: ["prod"]
+    restart: unless-stopped
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - aksarakelas_caddy_data:/data
+      - aksarakelas_caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - aksarakelas-net
+
+  # ---------------------------------------------------------------------------
+  # MinIO Object Storage (Local S3 Testing — opt-in via --profile s3-local)
+  # ---------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: aksarakelas-minio
+    profiles: ["s3-local"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-${MINIO_ACCESS_KEY:-minioadmin}}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-${MINIO_SECRET_KEY:-change-me-minio}}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - aksarakelas_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aksarakelas-net
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+networks:
+  aksarakelas-net:
+    driver: bridge
+
+volumes:
+  aksarakelas_pgdata:
+  aksarakelas_redis_data:
+  aksarakelas_caddy_data:
+  aksarakelas_caddy_config:
+  aksarakelas_uploads:
+  aksarakelas_minio_data:

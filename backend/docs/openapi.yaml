@@ -1,0 +1,2078 @@
+swagger: '2.0'
+info:
+  title: E-Raport API
+  version: '1.0'
+  description: API documentation for internal school e-raport service.
+host: localhost:8001
+basePath: /api/v1
+schemes:
+  - http
+consumes:
+  - application/json
+produces:
+  - application/json
+paths:
+  /:
+    get:
+      tags: [example]
+      summary: Healthcheck
+      responses:
+        '200':
+          description: OK
+          schema: { type: string }
+
+  /login:
+    post:
+      tags: [user]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Login
+      parameters:
+        - in: body
+          name: user
+          required: true
+          schema: { $ref: '#/definitions/models.LoginUser' }
+      responses:
+        '200':
+          description: Access token response (web sets HttpOnly refresh_token cookie and omits refresh_token from JSON; mobile returns refresh_token in JSON)
+          schema: { $ref: '#/definitions/models.AuthTokens' }
+        '400':
+          description: Invalid payload or client_type
+        '401':
+          description: Invalid username or password
+
+  /refresh:
+    post:
+      tags: [user]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Refresh access token
+      parameters:
+        - in: body
+          name: input
+          required: false
+          schema: { $ref: '#/definitions/models.RefreshTokenRequest' }
+      responses:
+        '200':
+          description: Refreshed access token (web rotates HttpOnly refresh_token cookie and omits refresh_token from JSON; mobile returns rotated refresh_token in JSON)
+          schema: { $ref: '#/definitions/models.AuthTokens' }
+        '401':
+          description: Missing, expired, revoked, or reused refresh token
+
+  /logout:
+    post:
+      tags: [user]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Logout and revoke refresh token family
+      parameters:
+        - in: body
+          name: input
+          required: false
+          schema: { $ref: '#/definitions/models.RefreshTokenRequest' }
+      responses:
+        '200': { description: Logged out }
+
+  /logout-all:
+    post:
+      tags: [user]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Revoke all active refresh token sessions for current user
+      responses:
+        '200':
+          description: All active sessions revoked
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              revoked_count: { type: integer }
+        '401': { description: Unauthorized }
+        '403': { description: Forbidden during impersonation }
+
+  /register:
+    post:
+      tags: [user]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Register
+      parameters:
+        - in: body
+          name: user
+          required: true
+          schema: { $ref: '#/definitions/models.RegisterUser' }
+      responses:
+        '201': { description: Created }
+
+
+  /subjects:
+    get:
+      tags: [subjects]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List subjects (alias to books)
+      parameters:
+        - in: query
+          name: offset
+          type: integer
+        - in: query
+          name: limit
+          type: integer
+        - in: query
+          name: category
+          type: string
+          enum: [foundation_element, graduate_profile, kokurikuler, ppra, pai, local_content, extracurricular]
+        - in: query
+          name: node_type
+          type: string
+          enum: [subject, element, learning_outcome, learning_objective, indicator, program]
+        - in: query
+          name: semester
+          type: integer
+          enum: [1, 2]
+        - in: query
+          name: report_visible
+          type: boolean
+      responses: { '200': { description: OK } }
+    post:
+      tags: [subjects]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create subject (alias to books)
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateBook' }
+      responses: { '201': { description: Created } }
+
+  /subjects/reorder:
+    put:
+      tags: [subjects]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Atomically reorder sibling subjects under a parent (or roots)
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.ReorderSubjectsRequest' }
+      responses:
+        '200':
+          description: Reordered
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  updated_count: { type: integer }
+        '400': { description: Invalid payload, UUIDs, or cross-tenant/wrong-parent subject IDs }
+        '402': { description: School subscription expired }
+
+  /subjects/{id}:
+    get:
+      tags: [subjects]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get subject by id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses: { '200': { description: OK } }
+    put:
+      tags: [subjects]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update subject by id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateBook' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [subjects]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete subject by id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses: { '204': { description: No Content } }
+
+  /curriculum-templates:
+    get:
+      tags: [curriculum]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List active versioned curriculum templates
+      responses: { '200': { description: OK } }
+
+  /grades/bulk:
+    put:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk update up to 1000 generated indicator grades
+      responses:
+        '200': { description: Updated }
+        '423': { description: Report card finalized and grades locked }
+
+  /grades/completeness:
+    get:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Check required indicator completion per student
+      parameters:
+        - { in: query, name: class_id, required: true, type: string }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer }
+      responses: { '200': { description: OK } }
+
+  /development-narratives:
+    get:
+      tags: [narratives]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List final and generated narratives for a student or class term (includes active_elements and default_narratives when class_id is provided)
+      parameters:
+        - { in: query, name: student_id, required: false, type: string }
+        - { in: query, name: class_id, required: false, type: string }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer }
+      responses: { '200': { description: OK } }
+
+  /development-narratives/generate:
+    post:
+      tags: [narratives]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Deterministically generate 1-paragraph-per-tier element narratives from indicator grades
+      responses: { '200': { description: Generated }, '402': { description: Subscription expired }, '423': { description: Report finalized } }
+
+  /development-narratives/manual:
+    put:
+      tags: [narratives]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Directly create or update a manual element narrative (even before grading or Narasi Standar)
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required: [student_id, book_id, academic_year, semester]
+            properties:
+              school_id: { type: string }
+              enrollment_id: { type: string }
+              student_id: { type: string }
+              book_id: { type: string }
+              academic_year: { type: string }
+              semester: { type: integer }
+              final_text: { type: string }
+      responses:
+        '200': { description: Saved or reset }
+        '400': { description: Validation error }
+        '402': { description: Subscription expired }
+        '404': { description: Student not found }
+        '423': { description: Report finalized }
+
+  /development-narratives/{id}:
+    put:
+      tags: [narratives]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Save the teacher-edited final narrative (or reset when empty / reset_to_default=true)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: Updated }, '402': { description: Subscription expired }, '423': { description: Report finalized } }
+
+  /development-narratives/{id}/reset:
+    post:
+      tags: [narratives]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Revert a manually customized narrative to its automatic default
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: Reset }, '402': { description: Subscription expired }, '423': { description: Report finalized } }
+
+  /student-evidences:
+    get:
+      tags: [evidence]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List student development evidence
+      responses: { '200': { description: OK } }
+    post:
+      tags: [evidence]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upload JPEG, PNG, or WebP evidence (maximum 5 MB and 3 photos per element)
+      consumes: [multipart/form-data]
+      responses: { '201': { description: Uploaded }, '409': { description: Three-photo limit reached }, '423': { description: Report finalized } }
+
+  /student-evidences/{id}:
+    put:
+      tags: [evidence]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update caption, activity date, or display order
+      responses: { '200': { description: Updated } }
+    delete:
+      tags: [evidence]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete evidence metadata and file
+      responses: { '204': { description: Deleted } }
+
+  /student-evidences/{id}/file:
+    get:
+      tags: [evidence]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Authenticated evidence image download
+      responses: { '200': { description: Image file } }
+
+  /student-health:
+    get:
+      tags: [health]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List student health examinations by class, student, term, or period
+      responses: { '200': { description: OK } }
+    put:
+      tags: [health]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create or update one of four periodic health examinations
+      responses: { '200': { description: Saved }, '423': { description: Report finalized } }
+
+  /student-health/bulk:
+    put:
+      tags: [health]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create or update up to 500 student health examinations
+      responses: { '200': { description: Saved }, '423': { description: Report finalized } }
+
+  /student-health/{id}:
+    delete:
+      tags: [health]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete a student health examination
+      responses: { '204': { description: Deleted }, '423': { description: Report finalized } }
+
+  /parent-reflections:
+    get:
+      tags: [parent-reflections]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List parent reflections by student, term, or school
+      responses: { '200': { description: OK } }
+    put:
+      tags: [parent-reflections]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create or update a parent reflection for a student term
+      responses: { '200': { description: Saved }, '201': { description: Created }, '423': { description: Report finalized } }
+
+  /parent-reflections/{id}/confirm:
+    post:
+      tags: [parent-reflections]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Mark a parent reflection as confirmed and append history
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: Confirmed }, '423': { description: Report finalized } }
+
+  /excel/import/{target}:
+    post:
+      tags: [excel]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Preview or import Excel-compatible CSV data for students, subjects, grades, attendances, or health
+      consumes: [multipart/form-data]
+      parameters:
+        - { in: path, name: target, required: true, type: string, enum: [students, subjects, grades, attendances, health] }
+        - { in: query, name: dry_run, type: boolean, default: true }
+      responses: { '200': { description: Import preview or result with per-row errors } }
+
+  /excel/export/{target}:
+    get:
+      tags: [excel]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Export Excel-compatible CSV data for students, subjects, grades, attendances, health, or finalized report snapshots
+      produces: [text/csv]
+      parameters:
+        - { in: path, name: target, required: true, type: string, enum: [students, subjects, grades, attendances, health, reports] }
+      responses: { '200': { description: CSV file } }
+
+  /reports/students/{student_id}/preview:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Preview the student report using the same assembled data as PDF output
+      produces: [text/html]
+      responses: { '200': { description: HTML report preview }, '404': { description: Report data not found } }
+
+  /reports/students/{student_id}/docx:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Export a single student report card as a Word (.docx) document with optional centered school-logo watermark
+      produces: [application/vnd.openxmlformats-officedocument.wordprocessingml.document]
+      parameters:
+        - in: path
+          name: student_id
+          required: true
+          type: string
+        - in: query
+          name: semester
+          required: true
+          type: integer
+        - in: query
+          name: academic_year
+          required: true
+          type: string
+      responses:
+        '200': { description: Word (.docx) report card }
+        '400': { description: Missing or invalid semester / academic_year }
+        '401': { description: Unauthorized }
+        '404': { description: Student or report data not found }
+
+  /pai/setup:
+    post:
+      tags: [pai]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently prepare workbook PAI NA-BP sections and indicators for a class
+      responses: { '200': { description: PAI structure ready } }
+
+  /pai/students/{student_id}/pdf:
+    get:
+      tags: [pai]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate the dedicated PAI student report
+      produces: [application/pdf]
+      responses: { '200': { description: PAI PDF }, '404': { description: PAI grades not found } }
+
+  /ppra/setup:
+    post:
+      tags: [ppra]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently prepare PPRA values, indicators, and assessment scale for a class
+      responses: { '200': { description: PPRA structure ready } }
+
+  /ppra/students/{student_id}/pdf:
+    get:
+      tags: [ppra]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate the dedicated PPRA student report
+      produces: [application/pdf]
+      responses: { '200': { description: PPRA PDF }, '404': { description: PPRA grades not found } }
+
+  /kokurikuler/setup:
+    post:
+      tags: [kokurikuler]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Configure applied graduate profile and 7 KAIH nodes for class assessment
+      responses:
+        '200': { description: Kokurikuler structure ready }
+        '409': { description: Kurmer Pondasi template has not been applied to the class }
+
+  /mulok/setup:
+    post:
+      tags: [mulok]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently prepare editable local-content program and learning objectives for a class
+      responses: { '200': { description: Muatan lokal structure ready } }
+
+  /mulok/students/{student_id}/pdf:
+    get:
+      tags: [mulok]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate the dedicated muatan lokal student report
+      produces: [application/pdf]
+      responses: { '200': { description: Muatan lokal PDF }, '404': { description: Muatan lokal grades not found } }
+
+  /extracurricular/setup:
+    post:
+      tags: [extracurricular]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently prepare editable extracurricular activities and indicators for a class
+      responses: { '200': { description: Extracurricular structure ready } }
+
+  /extracurricular/students/{student_id}/pdf:
+    get:
+      tags: [extracurricular]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate the dedicated extracurricular student report
+      produces: [application/pdf]
+      responses: { '200': { description: Extracurricular PDF }, '404': { description: Extracurricular grades not found } }
+
+  /curriculum-templates/{id}:
+    get:
+      tags: [curriculum]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get a curriculum template and its node tree
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses: { '200': { description: OK }, '404': { description: Not Found } }
+
+  /curriculum-templates/{id}/apply:
+    post:
+      tags: [curriculum]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Copy a versioned template into a school or class
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.ApplyCurriculumTemplate' }
+      responses:
+        '201': { description: Applied }
+        '409': { description: Template already applied to scope }
+
+  /teachers:
+    get:
+      tags: [teachers]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List teachers (users with role=guru)
+      parameters:
+        - in: query
+          name: offset
+          type: integer
+        - in: query
+          name: limit
+          type: integer
+      responses: { '200': { description: OK } }
+
+  /teachers/{id}:
+    put:
+      tags: [teachers]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update teacher and sync linked school principal identity
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+        '400': { description: Bad Request }
+        '403': { description: Forbidden }
+        '404': { description: Not Found }
+    delete:
+      tags: [teachers]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete teacher (blocked if assigned as school principal)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+        '403': { description: Forbidden }
+        '404': { description: Not Found }
+        '409': { description: Conflict - teacher is currently assigned as principal_user_id of a school }
+
+  /academic-years:
+    get:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List academic years
+      responses: { '200': { description: OK } }
+    post:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create academic year
+      responses: { '201': { description: Created } }
+
+  /academic-years/{id}:
+    put:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update academic year
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete academic year
+      responses: { '204': { description: No Content } }
+
+  /semesters:
+    get:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List semesters
+      responses: { '200': { description: OK } }
+    post:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create semester
+      responses: { '201': { description: Created } }
+
+  /semesters/{id}:
+    put:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update semester
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete semester
+      responses: { '204': { description: No Content } }
+
+  /curriculums:
+    get:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List curriculums
+      responses: { '200': { description: OK } }
+    post:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create curriculum
+      responses: { '201': { description: Created } }
+
+  /curriculums/{id}:
+    put:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update curriculum
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete curriculum
+      responses: { '204': { description: No Content } }
+
+  /teachings:
+    get:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List teachings
+      responses: { '200': { description: OK } }
+    post:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create teaching
+      responses: { '201': { description: Created } }
+
+  /teachings/{id}:
+    put:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update teaching
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [academics]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete teaching
+      responses: { '204': { description: No Content } }
+
+
+  /students:
+    get:
+      tags: [students]
+      security: [{ ApiKeyAuth: [] }]
+      summary: List students
+      responses:
+        '200':
+          description: OK
+          schema:
+            type: array
+            items: { $ref: '#/definitions/models.Student' }
+    post:
+      tags: [students]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create student
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateStudent' }
+      responses:
+        '201': { description: Created }
+
+  /students/{id}:
+    get:
+      tags: [students]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Get student by id
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+    put:
+      tags: [students]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Update student
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateStudent' }
+      responses:
+        '200': { description: OK }
+    delete:
+      tags: [students]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Delete student
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '204': { description: No Content }
+
+  /classes:
+    get:
+      tags: [classes]
+      security: [{ ApiKeyAuth: [] }]
+      summary: List classes
+      responses: { '200': { description: OK } }
+    post:
+      tags: [classes]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create class
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateClass' }
+      responses: { '201': { description: Created } }
+
+  /classes/{id}:
+    put:
+      tags: [classes]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Update class
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateClass' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [classes]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Delete class
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses: { '204': { description: No Content } }
+
+  /grades:
+    get:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }]
+      summary: List grades
+      parameters:
+        - in: query
+          name: student_id
+          type: integer
+        - in: query
+          name: semester
+          type: integer
+        - in: query
+          name: academic_year
+          type: string
+      responses: { '200': { description: OK } }
+    post:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create grade
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateGrade' }
+      responses: { '201': { description: Created } }
+
+  /grades/generate:
+    post:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Auto-generate grade forms for a class (students × subjects from curriculum)
+      description: |
+        Generate grade rows for all enrolled students in a class, crossed with all subjects
+        linked to the class's curriculum. Grades are initialized with 0 scores.
+        Existing grades are skipped (idempotent).
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.GenerateGradesInput' }
+      responses:
+        '201':
+          description: Grades generated
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  generated_count: { type: integer }
+                  skipped_count: { type: integer }
+                  students:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        nama: { type: string }
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                  academic_year: { type: string }
+                  semester: { type: integer }
+
+  /grades/{id}:
+    put:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Update grade
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateGrade' }
+      responses: { '200': { description: OK } }
+    delete:
+      tags: [grades]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Delete grade
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses: { '204': { description: No Content } }
+
+  /attendances:
+    get:
+      tags: [attendances]
+      security: [{ ApiKeyAuth: [] }]
+      summary: List attendances
+      parameters:
+        - in: query
+          name: student_id
+          type: integer
+        - in: query
+          name: semester
+          type: integer
+        - in: query
+          name: academic_year
+          type: string
+      responses: { '200': { description: OK } }
+    put:
+      tags: [attendances]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upsert attendance
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpsertAttendance' }
+      responses: { '200': { description: OK } }
+
+  /report-notes:
+    get:
+      tags: [report-notes]
+      security: [{ ApiKeyAuth: [] }]
+      summary: List report notes
+      parameters:
+        - in: query
+          name: student_id
+          type: integer
+        - in: query
+          name: semester
+          type: integer
+        - in: query
+          name: academic_year
+          type: string
+      responses: { '200': { description: OK } }
+    put:
+      tags: [report-notes]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upsert report note
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpsertReportNote' }
+      responses: { '200': { description: OK } }
+
+  /enrollments:
+    get:
+      tags: [enrollments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List student enrollments
+      parameters:
+        - in: query
+          name: offset
+          type: integer
+        - in: query
+          name: limit
+          type: integer
+        - in: query
+          name: student_id
+          type: integer
+        - in: query
+          name: academic_year
+          type: string
+        - in: query
+          name: semester
+          type: integer
+        - in: query
+          name: is_active
+          type: boolean
+      responses: { '200': { description: OK } }
+    post:
+      tags: [enrollments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create student enrollment
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateEnrollment' }
+      responses: { '201': { description: Created } }
+
+  /enrollments/{id}/close:
+    put:
+      tags: [enrollments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Close active enrollment
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: integer
+      responses: { '200': { description: OK } }
+
+  /schools:
+    get:
+      tags: [schools]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List schools (super admin only)
+      parameters:
+        - in: query
+          name: offset
+          type: integer
+        - in: query
+          name: limit
+          type: integer
+      responses:
+        '200':
+          description: OK
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items: { $ref: '#/definitions/models.School' }
+    post:
+      tags: [schools]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create school (super admin only)
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateSchool' }
+      responses:
+        '201':
+          description: Created
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/definitions/models.School' }
+
+  /schools/{id}:
+    put:
+      tags: [schools]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update school (super admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateSchool' }
+      responses:
+        '200':
+          description: OK
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/definitions/models.School' }
+    delete:
+      tags: [schools]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete school (super admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses: { '204': { description: No Content } }
+
+  /schools/profile:
+    get:
+      tags: [schools]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Get school profile
+      responses:
+        '200':
+          description: OK
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/definitions/models.UpsertSchoolProfile' }
+    put:
+      tags: [schools]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upsert school profile
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpsertSchoolProfile' }
+      responses:
+        '200':
+          description: OK
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/definitions/models.School' }
+
+  /dashboard/summary:
+    get:
+      tags: [dashboard]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get role-branched, active-term-scoped dashboard summary
+      parameters:
+        - in: query
+          name: academic_year
+          required: false
+          type: string
+          description: Optional academic year filter (e.g. 2026/2027). Defaults to the school's active academic year.
+        - in: query
+          name: semester
+          required: false
+          type: integer
+          enum: [1, 2]
+          description: Optional semester filter (1 or 2). Defaults to the school's active semester.
+        - in: query
+          name: school_id
+          required: false
+          type: string
+          format: uuid
+          description: Optional school UUID scope (for super_admin).
+      responses:
+        '200':
+          description: OK
+          schema:
+            type: object
+            properties:
+              data: { $ref: '#/definitions/models.DashboardSummary' }
+        '400':
+          description: Invalid query parameter (e.g. semester must be 1 or 2)
+
+
+  /reports/classes/{class_id}/pdf:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Export class report PDF (batch)
+      produces: [application/pdf]
+      parameters:
+        - in: path
+          name: class_id
+          required: true
+          type: integer
+        - in: query
+          name: semester
+          required: true
+          type: integer
+        - in: query
+          name: academic_year
+          required: true
+          type: string
+      responses: { '200': { description: OK } }
+
+  /reports/classes/{class_id}/finalize-ready:
+    post:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Finalize class reports only when every required checklist item is complete
+      parameters:
+        - in: path
+          name: class_id
+          required: true
+          type: string
+        - in: query
+          name: semester
+          required: true
+          type: integer
+        - in: query
+          name: academic_year
+          required: true
+          type: string
+      responses:
+        '200': { description: Finalized }
+        '422': { description: Report checklist is incomplete }
+
+  /reports/classes/{class_id}/checklist:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get finalization readiness checklist per student
+      parameters:
+        - in: path
+          name: class_id
+          required: true
+          type: string
+        - in: query
+          name: semester
+          required: true
+          type: integer
+        - in: query
+          name: academic_year
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+
+  /reports/students/{student_id}/unlock-finalized:
+    post:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Unlock a finalized report card for correction; admin/super_admin only and reason required
+      parameters:
+        - in: path
+          name: student_id
+          required: true
+          type: string
+        - in: query
+          name: semester
+          required: true
+          type: integer
+        - in: query
+          name: academic_year
+          required: true
+          type: string
+        - in: body
+          name: input
+          required: true
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              school_id: { type: string }
+              reason: { type: string }
+      responses:
+        '200': { description: Unlocked }
+        '404': { description: Finalized report card not found }
+
+  /audit-logs:
+    get:
+      tags: [audit]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List audit logs with optional filters; admin/super_admin only
+      parameters:
+        - { in: query, name: action, type: string }
+        - { in: query, name: entity_type, type: string }
+        - { in: query, name: student_id, type: string }
+        - { in: query, name: semester, type: integer }
+        - { in: query, name: academic_year, type: string }
+        - { in: query, name: offset, type: integer }
+        - { in: query, name: limit, type: integer }
+      responses:
+        '200': { description: OK }
+
+  /users/{id}/impersonate:
+    post:
+      tags: [user]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Impersonate a non-admin user within tenant scope (admin/super_admin, audited with IP)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Short-lived impersonation access token }
+        '403': { description: Forbidden }
+        '404': { description: User not found }
+
+  /parent-links:
+    get:
+      tags: [parent-links]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List parent-student links in tenant school (admin/super_admin)
+      parameters:
+        - { in: query, name: parent_user_id, type: string }
+        - { in: query, name: student_id, type: string }
+        - { in: query, name: offset, type: integer }
+        - { in: query, name: limit, type: integer }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [parent-links]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Link an orang_tua user to a student in the same school
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateParentStudentLink' }
+      responses:
+        '201': { description: Created }
+        '409': { description: Link already exists }
+        '422': { description: Invalid relationship or non-orang_tua user }
+
+  /parent-links/{id}:
+    delete:
+      tags: [parent-links]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Remove a parent-student link (admin/super_admin)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '204': { description: No Content }
+        '404': { description: Not Found }
+
+  /parent-links/me:
+    get:
+      tags: [parent-links]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List linked children for authenticated orang_tua user
+      responses:
+        '200': { description: OK }
+        '403': { description: Forbidden for non-orang_tua }
+
+  /teaching-assignments:
+    get:
+      tags: [teaching-assignments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List teaching assignments (role-scoped)
+      parameters:
+        - { in: query, name: academic_year_id, type: string }
+        - { in: query, name: semester_id, type: string }
+        - { in: query, name: class_id, type: string }
+        - { in: query, name: subject_id, type: string }
+        - { in: query, name: teacher_id, type: string }
+        - { in: query, name: is_active, type: boolean }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [teaching-assignments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Assign a teacher (guru_mapel/wali_kelas/kepsek) to (class, subject, term)
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateTeachingAssignment' }
+      responses:
+        '201': { description: Created }
+        '409': { description: Duplicate teaching assignment slot }
+        '422': { description: Teacher role ineligible }
+
+  /teaching-assignments/{id}:
+    put:
+      tags: [teaching-assignments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update teaching assignment teacher or active status
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateTeachingAssignment' }
+      responses:
+        '200': { description: OK }
+    delete:
+      tags: [teaching-assignments]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete teaching assignment and dependent schedules
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '204': { description: No Content }
+
+  /schedules:
+    get:
+      tags: [schedules]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List class schedules (role-scoped)
+      parameters:
+        - { in: query, name: academic_year_id, type: string }
+        - { in: query, name: semester_id, type: string }
+        - { in: query, name: class_id, type: string }
+        - { in: query, name: teacher_id, type: string }
+        - { in: query, name: day_of_week, type: integer }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [schedules]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create class schedule with server-side teacher/class overlap detection
+      parameters:
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.CreateClassSchedule' }
+      responses:
+        '201': { description: Created }
+        '409': { description: Conflict (teacher_clash or class_clash) }
+        '422': { description: Invalid time range }
+
+  /schedules/{id}:
+    put:
+      tags: [schedules]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update class schedule with overlap validation
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+        - in: body
+          name: input
+          required: true
+          schema: { $ref: '#/definitions/models.UpdateClassSchedule' }
+      responses:
+        '200': { description: OK }
+        '409': { description: Conflict (teacher_clash or class_clash) }
+    delete:
+      tags: [schedules]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete class schedule
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '204': { description: No Content }
+
+  /media/upload:
+    post:
+      tags: [media]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      consumes: [multipart/form-data]
+      summary: Upload private media object with magic-byte validation and SHA-256 checksum
+      parameters:
+        - { in: formData, name: file, type: file, required: true }
+        - { in: formData, name: scope, type: string, required: true }
+        - { in: formData, name: owner_entity_type, type: string }
+        - { in: formData, name: owner_entity_id, type: string }
+      responses:
+        '201': { description: Created }
+        '413': { description: File exceeds size limit (5MB images, 10MB PDF/DOCX) }
+        '415': { description: Unsupported media type or magic-byte mismatch }
+
+  /media/{id}/stream:
+    get:
+      tags: [media]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Stream private media object after tenant & object-level authorization
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Binary stream with X-Content-Type-Options nosniff }
+        '404': { description: Not Found }
+
+  /media/{id}/presign:
+    get:
+      tags: [media]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate short-lived (<= 15m) presigned URL or authenticated stream_url fallback
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+        - { in: query, name: ttl, type: integer, description: TTL in seconds (clamped 60..900) }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not Found }
+
+  /excel/template/teachers:
+    get:
+      tags: [excel]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Download bulk teachers CSV template (admin/super_admin)
+      responses:
+        '200': { description: CSV template }
+
+  /excel/import/teachers:
+    post:
+      tags: [excel]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      consumes: [multipart/form-data]
+      summary: Bulk import teachers with auto-generated global unique usernames and dry_run support
+      parameters:
+        - { in: query, name: dry_run, type: boolean, default: true }
+        - { in: formData, name: file, type: file, required: true }
+      responses:
+        '200': { description: Import summary and preview }
+
+
+definitions:
+  models.LoginUser:
+    type: object
+    required: [username, password]
+    properties:
+      username: { type: string }
+      password: { type: string }
+      remember_me: { type: boolean, default: true }
+      client_type:
+        type: string
+        enum: [web, mobile]
+        default: web
+
+  models.RegisterUser:
+    type: object
+    required: [username, password]
+    properties:
+      username: { type: string }
+      password: { type: string }
+      role:
+        type: string
+        enum: [admin, guru, wali_kelas]
+
+  models.AuthTokens:
+    type: object
+    properties:
+      token: { type: string }
+      access_token: { type: string }
+      refresh_token: { type: string }
+      expires_in: { type: integer, example: 900 }
+      remember_me: { type: boolean }
+      client_type: { type: string, enum: [web, mobile] }
+      refresh_expires_at: { type: string, format: date-time }
+
+  models.RefreshTokenRequest:
+    type: object
+    properties:
+      refresh_token: { type: string }
+
+  models.Book:
+    type: object
+    properties:
+      id: { type: integer }
+      title: { type: string }
+      author: { type: string }
+      student_id: { type: integer }
+      code: { type: string }
+      category: { type: string }
+      node_type: { type: string }
+      order_no: { type: integer }
+      semester: { type: integer, minimum: 0, maximum: 2 }
+      phase: { type: string }
+      report_visible: { type: boolean }
+      narrative_template: { type: string }
+
+  models.CreateBook:
+    type: object
+    required: [title, author]
+    properties:
+      title: { type: string }
+      author: { type: string }
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      student_id: { type: integer }
+      code: { type: string }
+      category: { type: string }
+      node_type: { type: string }
+      order_no: { type: integer }
+      semester: { type: integer, minimum: 0, maximum: 2 }
+      phase: { type: string }
+      report_visible: { type: boolean }
+      narrative_template: { type: string }
+
+  models.UpdateBook:
+    type: object
+    properties:
+      title: { type: string }
+      author: { type: string }
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      student_id: { type: integer }
+      code: { type: string }
+      category: { type: string }
+      node_type: { type: string }
+      order_no: { type: integer }
+      semester: { type: integer, minimum: 0, maximum: 2 }
+      phase: { type: string }
+      report_visible: { type: boolean }
+      narrative_template: { type: string }
+
+  models.ReorderSubjectsRequest:
+    type: object
+    required: [ordered_ids]
+    properties:
+      parent_id:
+        type: string
+        description: Optional parent subject UUID; omit or null for root elements.
+      ordered_ids:
+        type: array
+        items: { type: string }
+      school_id:
+        type: string
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+
+  models.ApplyCurriculumTemplate:
+    type: object
+    required: [academic_year, semester]
+    properties:
+      school_id:
+        type: string
+        description: Required only for super_admin.
+      class_id: { type: string }
+      academic_year: { type: string, example: '2025/2026' }
+      semester: { type: integer, minimum: 1, maximum: 2 }
+
+  models.Student:
+    type: object
+    properties:
+      id: { type: integer }
+      first_name: { type: string }
+      last_name: { type: string }
+      email: { type: string }
+      nis: { type: string }
+      nisn: { type: string }
+      gender: { type: string }
+      birth_place: { type: string }
+      birth_date: { type: string, format: date-time }
+      address: { type: string }
+      phone: { type: string }
+      religion: { type: string }
+      parent_name: { type: string }
+      parent_phone: { type: string }
+      status: { type: string }
+      class_id: { type: integer }
+
+  models.CreateStudent:
+    type: object
+    required: [nama]
+    properties:
+      nama: { type: string, description: Student full name (required) }
+      nama_panggilan: { type: string }
+      email: { type: string }
+      nis: { type: string }
+      nisn: { type: string }
+      jenis_kelamin: { type: string }
+      tempat_lahir: { type: string }
+      tanggal_lahir: { type: string, format: date-time }
+      agama: { type: string }
+      anak_ke: { type: integer }
+      nama_ayah: { type: string }
+      pekerjaan_ayah: { type: string }
+      nama_ibu: { type: string }
+      pekerjaan_ibu: { type: string }
+      no_hp_orangtua: { type: string }
+      alamat_orangtua_jalan: { type: string }
+      alamat_orangtua_kecamatan: { type: string }
+      alamat_orangtua_kabupaten: { type: string }
+      alamat_orangtua_provinsi: { type: string }
+      nama_wali: { type: string }
+      pekerjaan_wali: { type: string }
+      no_hp_wali: { type: string }
+      alamat_wali_jalan: { type: string }
+      alamat_wali_kecamatan: { type: string }
+      alamat_wali_kabupaten: { type: string }
+      alamat_wali_provinsi: { type: string }
+      tanggal_diterima: { type: string, format: date-time }
+      catatan_guru: { type: string }
+      status: { type: string }
+      school_id:
+        type: string
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      class_id:
+        type: string
+        description: Optional — student is master data, class assignment done via enrollment
+
+  models.UpdateStudent:
+    type: object
+    properties:
+      nama: { type: string }
+      nama_panggilan: { type: string }
+      email: { type: string }
+      nis: { type: string }
+      nisn: { type: string }
+      jenis_kelamin: { type: string }
+      tempat_lahir: { type: string }
+      tanggal_lahir: { type: string, format: date-time }
+      agama: { type: string }
+      anak_ke: { type: integer }
+      nama_ayah: { type: string }
+      pekerjaan_ayah: { type: string }
+      nama_ibu: { type: string }
+      pekerjaan_ibu: { type: string }
+      no_hp_orangtua: { type: string }
+      alamat_orangtua_jalan: { type: string }
+      alamat_orangtua_kecamatan: { type: string }
+      alamat_orangtua_kabupaten: { type: string }
+      alamat_orangtua_provinsi: { type: string }
+      nama_wali: { type: string }
+      pekerjaan_wali: { type: string }
+      no_hp_wali: { type: string }
+      alamat_wali_jalan: { type: string }
+      alamat_wali_kecamatan: { type: string }
+      alamat_wali_kabupaten: { type: string }
+      alamat_wali_provinsi: { type: string }
+      tanggal_diterima: { type: string, format: date-time }
+      catatan_guru: { type: string }
+      status: { type: string }
+      school_id:
+        type: string
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      class_id:
+        type: string
+        description: Optional — student is master data, class assignment done via enrollment
+
+  models.StudentEnrollment:
+    type: object
+    properties:
+      id: { type: integer }
+      school_id: { type: integer }
+      student_id: { type: integer }
+      class_id: { type: integer }
+      academic_year: { type: string }
+      semester: { type: integer }
+      is_active: { type: boolean }
+      start_date: { type: string, format: date-time }
+      end_date: { type: string, format: date-time }
+
+  models.CreateEnrollment:
+    type: object
+    required: [student_id, class_id, academic_year, semester]
+    properties:
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      student_id: { type: integer }
+      class_id: { type: integer }
+      academic_year: { type: string }
+      semester: { type: integer }
+      start_date: { type: string, format: date-time }
+
+  models.CreateClass:
+    type: object
+    required: [name, level, academic_year]
+    properties:
+      name: { type: string }
+      level: { type: string }
+      homeroom: { type: string }
+      academic_year: { type: string }
+      school_id:
+        type: string
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      curriculum_id:
+        type: string
+        description: UUID of curriculum to link with this class (optional)
+
+  models.UpdateClass:
+    type: object
+    properties:
+      name: { type: string }
+      level: { type: string }
+      homeroom: { type: string }
+      academic_year: { type: string }
+      school_id:
+        type: string
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      curriculum_id:
+        type: string
+        description: UUID of curriculum to link with this class (optional)
+
+  models.GenerateGradesInput:
+    type: object
+    required: [class_id, semester_id]
+    properties:
+      class_id:
+        type: string
+        description: UUID of the class to generate grades for
+      semester_id:
+        type: string
+        description: UUID of the semester (resolves to academic_year + semester number)
+      school_id:
+        type: string
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+
+  models.CreateGrade:
+    type: object
+    required: [student_id, book_id, semester, academic_year, final_score]
+    properties:
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      semester_id: { type: integer }
+      teaching_id: { type: integer }
+      enrollment_id: { type: integer }
+      student_id: { type: integer }
+      book_id: { type: integer }
+      semester: { type: integer }
+      academic_year: { type: string }
+      final_score: { type: number }
+      notes: { type: string }
+
+  models.UpdateGrade:
+    type: object
+    properties:
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      semester_id: { type: integer }
+      teaching_id: { type: integer }
+      enrollment_id: { type: integer }
+      final_score: { type: number }
+      notes: { type: string }
+
+  models.UpsertAttendance:
+    type: object
+    required: [student_id, semester, academic_year]
+    properties:
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      enrollment_id: { type: integer }
+      student_id: { type: integer }
+      semester: { type: integer }
+      academic_year: { type: string }
+      sick_days: { type: integer }
+      permission_days: { type: integer }
+      absent_days: { type: integer }
+
+  models.UpsertReportNote:
+    type: object
+    required: [student_id, semester, academic_year, homeroom_comment]
+    properties:
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      enrollment_id: { type: integer }
+      student_id: { type: integer }
+      semester: { type: integer }
+      academic_year: { type: string }
+      homeroom_comment: { type: string }
+
+  models.UpsertSchoolProfile:
+    type: object
+    required: [school_name]
+    properties:
+      school_id:
+        type: integer
+        description: Required for super_admin write requests. Must be omitted for non-super_admin.
+      school_name: { type: string }
+      npsn: { type: string }
+      nsm: { type: string }
+      unit_type: { type: string }
+      phone: { type: string }
+      address: { type: string }
+      province: { type: string }
+      postal_code: { type: string }
+      foundation: { type: string }
+      report_place: { type: string }
+      report_date: { type: string, example: '2026-12-20' }
+      principal_name: { type: string }
+      principal_nip: { type: string }
+      principal_user_id:
+        type: string
+        format: uuid
+        x-nullable: true
+        description: Optional linked teacher/admin user ID in the same school. When set, principal_name and principal_nip are synced from that user.
+      headmaster_sign: { type: string }
+      school_stamp: { type: string }
+      logo: { type: string }
+      report_watermark_enabled: { type: boolean }
+
+  models.DashboardTotals:
+    type: object
+    properties:
+      students: { type: integer }
+      classes: { type: integer }
+      grades: { type: integer }
+      attendances: { type: integer }
+      report_notes: { type: integer }
+      subjects_without_teacher: { type: integer }
+      incomplete_students: { type: integer }
+
+  models.SemesterTrendItem:
+    type: object
+    properties:
+      academic_year: { type: string }
+      semester: { type: integer }
+      avg_final: { type: number }
+      count: { type: integer }
+
+  models.DashboardSchoolProfileStatus:
+    type: object
+    properties:
+      complete: { type: boolean }
+      filled_count: { type: integer }
+      total_required: { type: integer }
+      missing_fields:
+        type: array
+        items: { type: string }
+      has_npsn_or_nsm: { type: boolean }
+      has_principal_name: { type: boolean }
+      has_report_date: { type: boolean }
+      has_headmaster_sign: { type: boolean }
+      has_school_stamp: { type: boolean }
+
+  models.DashboardAdminKPIs:
+    type: object
+    properties:
+      active_students: { type: integer }
+      active_classes: { type: integer }
+      ready_reports: { type: integer }
+      finalized_reports: { type: integer }
+      incomplete_students: { type: integer }
+      school_profile: { $ref: '#/definitions/models.DashboardSchoolProfileStatus' }
+
+  models.DashboardCapaianDistribution:
+    type: object
+    properties:
+      bb: { type: integer }
+      mb: { type: integer }
+      bsh: { type: integer }
+      bsb: { type: integer }
+      total: { type: integer }
+
+  models.DashboardAssignedClass:
+    type: object
+    properties:
+      class_id: { type: string, format: uuid }
+      class_name: { type: string }
+      level: { type: string }
+      student_count: { type: integer }
+
+  models.DashboardTeacherKPIs:
+    type: object
+    properties:
+      assigned_classes:
+        type: array
+        items: { $ref: '#/definitions/models.DashboardAssignedClass' }
+      students: { type: integer }
+      grades_ready_students: { type: integer }
+      grades_pct: { type: integer }
+      support_ready_students: { type: integer }
+      health_ready_students: { type: integer }
+      attendance_note_ready_students: { type: integer }
+      narratives_ready_students: { type: integer }
+      ready_reports: { type: integer }
+      finalized_reports: { type: integer }
+      incomplete_students: { type: integer }
+
+  models.DashboardStudentChecks:
+    type: object
+    properties:
+      grades: { type: boolean }
+      evidence: { type: boolean }
+      health: { type: boolean }
+      attendance: { type: boolean }
+      report_note: { type: boolean }
+      narratives: { type: boolean }
+
+  models.DashboardStudentChecklistItem:
+    type: object
+    properties:
+      student_id: { type: string, format: uuid }
+      student_name: { type: string }
+      class_id: { type: string, format: uuid }
+      class_name: { type: string }
+      nisn: { type: string }
+      complete: { type: boolean }
+      finalized: { type: boolean }
+      completeness_pct: { type: integer }
+      required_grades: { type: integer }
+      completed_grades: { type: integer }
+      checks: { $ref: '#/definitions/models.DashboardStudentChecks' }
+      missing_chips:
+        type: array
+        items: { type: string }
+      primary_missing_tab: { type: string, enum: ['', 'grades', 'health', 'notes', 'narratives'] }
+
+  models.DashboardReminder:
+    type: object
+    properties:
+      code: { type: string }
+      severity: { type: string, enum: ['warning', 'info'] }
+      title: { type: string }
+      description: { type: string }
+      count: { type: integer }
+      action_href: { type: string }
+      action_label: { type: string }
+
+  models.ClassCompletenessItem:
+    type: object
+    properties:
+      class_id: { type: string, format: uuid }
+      class_name: { type: string }
+      level: { type: string }
+      homeroom_teacher_id: { type: string, format: uuid, x-nullable: true }
+      homeroom_teacher_name: { type: string }
+      total_students: { type: integer }
+      ready_students: { type: integer }
+      finalized_students: { type: integer }
+      has_assessment_groups: { type: boolean }
+      grade_pct: { type: integer }
+      evidence_pct: { type: integer }
+      health_pct: { type: integer }
+      attendance_pct: { type: integer }
+      report_note_pct: { type: integer }
+      narrative_pct: { type: integer }
+      completeness_pct: { type: integer }
+      status: { type: string, enum: ['ready', 'in_progress', 'empty'] }
+
+  models.DashboardSummary:
+    type: object
+    properties:
+      role_scope: { type: string, enum: ['admin', 'homeroom_teacher', 'non_homeroom_teacher'] }
+      academic_year: { type: string }
+      semester: { type: integer }
+      totals: { $ref: '#/definitions/models.DashboardTotals' }
+      admin_kpis:
+        $ref: '#/definitions/models.DashboardAdminKPIs'
+        x-nullable: true
+      capaian_distribution:
+        $ref: '#/definitions/models.DashboardCapaianDistribution'
+        x-nullable: true
+      semester_trends:
+        type: array
+        items: { $ref: '#/definitions/models.SemesterTrendItem' }
+      class_completeness:
+        type: array
+        items: { $ref: '#/definitions/models.ClassCompletenessItem' }
+      teacher_kpis:
+        $ref: '#/definitions/models.DashboardTeacherKPIs'
+        x-nullable: true
+      students_checklist:
+        type: array
+        items: { $ref: '#/definitions/models.DashboardStudentChecklistItem' }
+      reminders:
+        type: array
+        items: { $ref: '#/definitions/models.DashboardReminder' }
+      recommendations:
+        type: array
+        items: { type: string }
+
+  models.School:
+    type: object
+    properties:
+      id: { type: integer }
+      name: { type: string }
+      code: { type: string }
+      address: { type: string }
+      npsn: { type: string }
+      principal_name: { type: string }
+      principal_nip: { type: string }
+      principal_user_id: { type: string, format: uuid, x-nullable: true }
+      headmaster_sign: { type: string }
+      school_stamp: { type: string }
+      logo: { type: string }
+      report_watermark_enabled: { type: boolean }
+
+  models.CreateSchool:
+    type: object
+    required: [name]
+    properties:
+      name: { type: string }
+      code: { type: string }
+      address: { type: string }
+      npsn: { type: string }
+      principal_name: { type: string }
+      principal_nip: { type: string }
+      principal_user_id: { type: string, format: uuid, x-nullable: true }
+      headmaster_sign: { type: string }
+      school_stamp: { type: string }
+      logo: { type: string }
+      report_watermark_enabled: { type: boolean }
+
+  models.UpdateSchool:
+    type: object
+    properties:
+      name: { type: string }
+      code: { type: string }
+      address: { type: string }
+      npsn: { type: string }
+      jenjang: { type: string, enum: [SD, SMP, SMA], x-nullable: true }
+      principal_name: { type: string }
+      principal_nip: { type: string }
+      principal_user_id: { type: string, format: uuid, x-nullable: true }
+      headmaster_sign: { type: string }
+      school_stamp: { type: string }
+      logo: { type: string }
+      report_watermark_enabled: { type: boolean }
+
+  models.CreateParentStudentLink:
+    type: object
+    required: [parent_user_id, student_id, relationship]
+    properties:
+      school_id: { type: string, format: uuid }
+      parent_user_id: { type: string, format: uuid }
+      student_id: { type: string, format: uuid }
+      relationship: { type: string, enum: [ayah, ibu, wali] }
+      is_primary: { type: boolean }
+
+  models.CreateTeachingAssignment:
+    type: object
+    required: [academic_year_id, semester_id, class_id, subject_id, teacher_id]
+    properties:
+      school_id: { type: string, format: uuid }
+      academic_year_id: { type: string, format: uuid }
+      semester_id: { type: string, format: uuid }
+      class_id: { type: string, format: uuid }
+      subject_id: { type: string, format: uuid }
+      teacher_id: { type: string, format: uuid }
+      is_active: { type: boolean }
+
+  models.UpdateTeachingAssignment:
+    type: object
+    properties:
+      school_id: { type: string, format: uuid }
+      teacher_id: { type: string, format: uuid }
+      is_active: { type: boolean }
+
+  models.CreateClassSchedule:
+    type: object
+    required: [teaching_assignment_id, day_of_week, start_time, end_time]
+    properties:
+      school_id: { type: string, format: uuid }
+      teaching_assignment_id: { type: string, format: uuid }
+      day_of_week: { type: integer, minimum: 1, maximum: 7 }
+      start_time: { type: string, example: "08:00" }
+      end_time: { type: string, example: "09:00" }
+      room: { type: string }
+
+  models.UpdateClassSchedule:
+    type: object
+    properties:
+      school_id: { type: string, format: uuid }
+      teaching_assignment_id: { type: string, format: uuid }
+      day_of_week: { type: integer, minimum: 1, maximum: 7 }
+      start_time: { type: string }
+      end_time: { type: string }
+      room: { type: string }
+
+securityDefinitions:
+  ApiKeyAuth:
+    type: apiKey
+    name: X-API-Key
+    in: header
+  JwtAuth:
+    type: apiKey
+    name: Authorization
+    in: header

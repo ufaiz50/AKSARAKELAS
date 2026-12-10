@@ -1,0 +1,222 @@
+name: Build & Publish Aksara Kelas Mobile (Android)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_stage:
+        description: 'Target tahap rilis Play Store (internal_and_closed = Build + Internal; production = Promosi ke Production)'
+        required: false
+        default: 'internal_and_closed'
+        type: choice
+        options:
+          - internal_and_closed
+          - production
+      release_status:
+        description: 'Status rilis Play Store (gunakan draft jika aplikasi Play Console masih berstatus draft)'
+        required: false
+        default: 'draft'
+        type: choice
+        options:
+          - completed
+          - draft
+
+concurrency:
+  group: aksarakelas-flutter-${{ github.event_name }}-${{ inputs.target_stage || 'manual' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Aksara Kelas Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    outputs:
+      version_code: ${{ steps.build_meta.outputs.version_code }}
+      version_name: ${{ steps.build_meta.outputs.version_name }}
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Set build version metadata
+        id: build_meta
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          echo "version_code=${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "version_name=1.0.${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Optional Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "Release keystore secret detected. Configuring release signing..."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=upload-keystore.jks
+          EOF
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured. Falling back to default adhoc/debug signing."
+          fi
+
+      - name: Install dependencies & analyze
+        run: |
+          flutter pub get
+          flutter analyze
+
+      - name: Build Release APK (aksarakelas-release.apk)
+        env:
+          AKSARAKELAS_API_BASE_URL: ${{ vars.AKSARAKELAS_API_BASE_URL }}
+          AKSARAKELAS_API_KEY: ${{ secrets.AKSARAKELAS_API_KEY }}
+          BUILD_NUM: ${{ steps.build_meta.outputs.version_code }}
+          BUILD_NAME: ${{ steps.build_meta.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          API_URL="${AKSARAKELAS_API_BASE_URL:-https://aksarakelas.my.id/api/v1}"
+          DART_DEFINE_ARGS=(
+            "--dart-define=API_BASE_URL=${API_URL}"
+            "--dart-define=APP_VERSION=${BUILD_NAME}"
+            "--dart-define=APP_BUILD_NUMBER=${BUILD_NUM}"
+          )
+          if [ -n "${AKSARAKELAS_API_KEY:-}" ]; then
+            DART_DEFINE_ARGS+=("--dart-define=API_KEY=${AKSARAKELAS_API_KEY}")
+          fi
+          flutter build apk --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUM" \
+            "${DART_DEFINE_ARGS[@]}"
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/aksarakelas-release.apk
+
+      - name: Build Release App Bundle (aksarakelas-release.aab)
+        env:
+          AKSARAKELAS_API_BASE_URL: ${{ vars.AKSARAKELAS_API_BASE_URL }}
+          AKSARAKELAS_API_KEY: ${{ secrets.AKSARAKELAS_API_KEY }}
+          BUILD_NUM: ${{ steps.build_meta.outputs.version_code }}
+          BUILD_NAME: ${{ steps.build_meta.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          API_URL="${AKSARAKELAS_API_BASE_URL:-https://aksarakelas.my.id/api/v1}"
+          DART_DEFINE_ARGS=(
+            "--dart-define=API_BASE_URL=${API_URL}"
+            "--dart-define=APP_VERSION=${BUILD_NAME}"
+            "--dart-define=APP_BUILD_NUMBER=${BUILD_NUM}"
+          )
+          if [ -n "${AKSARAKELAS_API_KEY:-}" ]; then
+            DART_DEFINE_ARGS+=("--dart-define=API_KEY=${AKSARAKELAS_API_KEY}")
+          fi
+          flutter build appbundle --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUM" \
+            "${DART_DEFINE_ARGS[@]}"
+          cp build/app/outputs/bundle/release/app-release.aab build/app/outputs/bundle/release/aksarakelas-release.aab
+
+      - name: Cleanup Release Keystore Files
+        if: always()
+        run: rm -f android/app/upload-keystore.jks android/key.properties
+
+      - name: Upload APK & AAB to GitHub Actions Artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: aksarakelas-android-release
+          path: |
+            mobile/build/app/outputs/flutter-apk/aksarakelas-release.apk
+            mobile/build/app/outputs/bundle/release/aksarakelas-release.aab
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish/Update GitHub Release (mobile-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.build_meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.build_meta.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          TAG="mobile-latest"
+          TITLE="Aksara Kelas Mobile (Android APK & AAB Terbaru)"
+          NOTES="Berkas instalasi Android Aksara Kelas (LMS + E-Raport SD-SMP-SMA Kurikulum Merdeka Fase A-F):
+          - **aksarakelas-release.apk**: Pasang langsung di perangkat Android.
+          - **aksarakelas-release.aab**: Android App Bundle untuk publikasi ke Google Play Store.
+
+          Versi: ${VERSION_NAME} (Build ${VERSION_CODE})
+          Commit: ${GITHUB_SHA}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              build/app/outputs/flutter-apk/aksarakelas-release.apk \
+              build/app/outputs/bundle/release/aksarakelas-release.aab \
+              --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" \
+              build/app/outputs/flutter-apk/aksarakelas-release.apk \
+              build/app/outputs/bundle/release/aksarakelas-release.aab \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi
+
+  upload_play_internal:
+    name: Upload to Google Play Internal Test (Optional)
+    needs: [build]
+    if: ${{ success() && inputs.target_stage == 'internal_and_closed' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check Google Play Service Account Secret
+        id: play_check
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "${PLAY_JSON:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set. Skipping Google Play upload."
+          fi
+
+      - name: Download Release App Bundle
+        if: steps.play_check.outputs.enabled == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: aksarakelas-android-release
+          pattern: '**/*.aab'
+          path: artifacts
+
+      - name: Upload AAB to Google Play Internal Test
+        if: steps.play_check.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ vars.ANDROID_PACKAGE_NAME || 'id.my.aksarakelas.mobile' }}
+          releaseFiles: artifacts/**/aksarakelas-release.aab
+          tracks: internal
+          releaseName: ${{ needs.build.outputs.version_name }}
+          status: ${{ inputs.release_status || 'draft' }}

@@ -1,0 +1,11 @@
+*.exe
+bin
+dist
+*.log
+.git
+.gitignore
+.DS_Store
+tmp
+vendor
+data/uploads/*
+!data/uploads/.gitkeep

@@ -1,0 +1,29 @@
+{
+    email admin@aksarakelas.my.id
+}
+aksarakelas.my.id {
+    encode zstd gzip
+    handle /api/* {
+        reverse_proxy aksarakelas-backend:8080
+    }
+    handle /docs* {
+        reverse_proxy aksarakelas-backend:8080
+    }
+    handle /openapi.yaml {
+        reverse_proxy aksarakelas-backend:8080
+    }
+    handle {
+        reverse_proxy aksarakelas-frontend:3000
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        X-Frame-Options "SAMEORIGIN"
+        -Server
+    }
+    log {
+        output stdout
+        format console
+    }
+}

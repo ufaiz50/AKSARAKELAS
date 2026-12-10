@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="50%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+
+    <!-- Book Gradient -->
+    <linearGradient id="bookGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F1F5F9" />
+    </linearGradient>
+
+    <!-- Gold Star Gradient -->
+    <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#EAB308" />
+    </linearGradient>
+
+    <!-- Sprout Gradient -->
+    <linearGradient id="sproutGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#A7F3D0" />
+    </linearGradient>
+
+    <!-- Drop Shadows -->
+    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#064E3B" flood-opacity="0.35" />
+    </filter>
+    <filter id="softShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.15" />
+    </filter>
+    <filter id="starGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#CA8A04" flood-opacity="0.4" />
+    </filter>
+  </defs>
+
+  <!-- App Icon Background Squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgGrad)" filter="url(#shadow)" />
+  
+  <!-- Subtle Inner Border / Glass Accent -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="none" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="4" />
+
+  <!-- Confetti / Playful Sparks (Child-friendly) -->
+  <circle cx="110" cy="140" r="14" fill="#38BDF8" opacity="0.85" />
+  <circle cx="400" cy="150" r="12" fill="#F472B6" opacity="0.85" />
+  <circle cx="120" cy="360" r="10" fill="#FBBF24" opacity="0.75" />
+  <circle cx="395" cy="340" r="14" fill="#60A5FA" opacity="0.85" />
+  <path d="M 370 100 Q 380 90 390 100 Q 380 110 370 100 Z" fill="#FDE047" />
+
+  <!-- Open Book Base (Representation of Rapor / Portofolio) -->
+  <g filter="url(#softShadow)">
+    <!-- Book Spine & Binding Backing -->
+    <path d="M 256 385 C 230 370 160 365 95 385 L 95 240 C 160 220 230 225 256 245 C 282 225 352 220 417 240 L 417 385 C 352 365 282 370 256 385 Z" fill="#E2E8F0" />
+    
+    <!-- Left Page -->
+    <path d="M 256 380 C 228 362 165 358 102 378 L 102 245 C 165 225 228 230 256 248 Z" fill="url(#bookGrad)" />
+    <!-- Left Page Lines -->
+    <line x1="135" y1="275" x2="225" y2="283" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
+    <line x1="135" y1="305" x2="225" y2="313" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
+    <line x1="135" y1="335" x2="200" y2="341" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" />
+
+    <!-- Right Page -->
+    <path d="M 256 380 C 284 362 347 358 410 378 L 410 245 C 347 225 284 230 256 248 Z" fill="#FFFFFF" />
+    <!-- Right Page Lines -->
+    <line x1="287" y1="283" x2="377" y2="275" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
+    <line x1="287" y1="313" x2="377" y2="305" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
+    <line x1="312" y1="341" x2="377" y2="335" stroke="#34D399" stroke-width="6" stroke-linecap="round" />
+  </g>
+
+  <!-- Sprout Stem & Leaves (Tunas Tumbuh Fase Pondasi) -->
+  <g filter="url(#softShadow)">
+    <!-- Central Stalk -->
+    <path d="M 256 265 Q 256 195 256 175" stroke="#10B981" stroke-width="12" stroke-linecap="round" fill="none" />
+    
+    <!-- Left Leaf -->
+    <path d="M 254 225 C 220 220 195 190 205 160 C 235 160 252 195 254 225 Z" fill="#10B981" />
+    <path d="M 254 225 C 225 220 205 195 212 170 C 235 170 248 198 254 225 Z" fill="#34D399" opacity="0.6" />
+
+    <!-- Right Leaf -->
+    <path d="M 258 205 C 290 195 315 165 305 135 C 275 140 260 175 258 205 Z" fill="#10B981" />
+    <path d="M 258 205 C 285 198 305 172 298 148 C 275 152 263 180 258 205 Z" fill="#34D399" opacity="0.6" />
+  </g>
+
+  <!-- Radiant Golden Star (Apresiasi & Prestasi Anak Usia Dini) -->
+  <g filter="url(#starGlow)">
+    <polygon points="256,92 268,126 304,126 275,148 286,182 256,160 226,182 237,148 208,126 244,126" fill="url(#starGrad)" stroke="#F59E0B" stroke-width="3" stroke-linejoin="round" />
+  </g>
+
+  <!-- Smile on Star (Cheerful Kindergarten Touch) -->
+  <path d="M 250 148 Q 256 154 262 148" stroke="#B45309" stroke-width="3" stroke-linecap="round" fill="none" />
+  <circle cx="249" cy="141" r="2" fill="#B45309" />
+  <circle cx="263" cy="141" r="2" fill="#B45309" />
+
+  <!-- Graduation Cap (Mini Aksen Toga Ceria) -->
+  <g transform="translate(256, 88) scale(0.65) translate(-256, -88)">
+    <polygon points="256,60 300,75 256,90 212,75" fill="#1E293B" />
+    <path d="M 230 83 L 230 102 C 230 112 282 112 282 102 L 282 83 Z" fill="#0F172A" />
+    <!-- Tassel -->
+    <path d="M 295 76 Q 310 88 312 105" stroke="#FBBF24" stroke-width="4" fill="none" stroke-linecap="round" />
+    <circle cx="312" cy="107" r="4" fill="#F59E0B" />
+  </g>
+</svg>
