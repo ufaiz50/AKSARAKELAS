@@ -25,6 +25,11 @@ type Claims struct {
 	SchoolID *string `json:"school_id,omitempty"`
 	// ImpersonatedBy holds the username of the admin who obtained this token via impersonation.
 	ImpersonatedBy string `json:"impersonated_by,omitempty"`
+	// Student session token claims (Fase 2.1, optional — omitted for standard password logins).
+	StudentID      string `json:"student_id,omitempty"`
+	SessionID      string `json:"session_id,omitempty"`
+	StudentTokenID string `json:"st_id,omitempty"`
+	TokenScope     string `json:"token_scope,omitempty"`
 	jwt.StandardClaims
 }
 
@@ -156,6 +161,51 @@ func GenerateAccessTokenWithUserID(userID string, username string, role string, 
 	}
 
 	return tokenString, nil
+}
+
+// GenerateStudentSessionToken issues a short-lived siswa JWT bound strictly to a
+// single student_id and student_access_session (no refresh token).
+func GenerateStudentSessionToken(studentID, sessionID, studentTokenID, tokenScope string, schoolID *string, expiresAt time.Time) (string, error) {
+	key, err := SigningKey()
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(tokenScope) == "" {
+		tokenScope = "lms_class"
+	}
+	username := "student:" + strings.TrimSpace(studentID)
+	claims := &Claims{
+		Username:       username,
+		Role:           RoleSiswa,
+		SchoolID:       schoolID,
+		StudentID:      strings.TrimSpace(studentID),
+		SessionID:      strings.TrimSpace(sessionID),
+		StudentTokenID: strings.TrimSpace(studentTokenID),
+		TokenScope:     strings.TrimSpace(tokenScope),
+		StandardClaims: jwt.StandardClaims{
+			ExpiresAt: expiresAt.UTC().Unix(),
+			Issuer:    username,
+			Subject:   "student_session",
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(key)
+}
+
+// ParseAccessTokenUncheckedSession parses and validates signature/expiry of an access token
+// without invoking HTTP middleware side effects.
+func ParseAccessTokenUncheckedSession(tokenStr string) (*Claims, error) {
+	claims := &Claims{}
+	token, err := jwt.ParseWithClaims(tokenStr, claims, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return SigningKey()
+	})
+	if err != nil || !token.Valid {
+		return nil, jwt.ErrSignatureInvalid
+	}
+	return claims, nil
 }
 
 // GenerateOpaqueRefreshToken creates a cryptographically random 32-byte token

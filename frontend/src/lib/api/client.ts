@@ -62,6 +62,7 @@ function refreshAccessToken(skipRedirect = false): Promise<string | null> {
 
 export async function trySilentRefresh(): Promise<boolean> {
   if (typeof window === "undefined") return false;
+  if (auth.isTokenSession()) return false;
   const refreshedToken = await refreshAccessToken(true);
   return Boolean(refreshedToken);
 }
@@ -101,7 +102,19 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (requestUrl.includes("/login") || requestUrl.includes("/logout")) {
+    if (
+      requestUrl.includes("/login") ||
+      requestUrl.includes("/logout") ||
+      requestUrl.includes("/student-tokens/redeem")
+    ) {
+      return Promise.reject(error);
+    }
+
+    if (status === 401 && auth.isTokenSession()) {
+      auth.clear();
+      if (!window.location.pathname.startsWith("/join")) {
+        window.location.href = "/join?expired=1";
+      }
       return Promise.reject(error);
     }
 

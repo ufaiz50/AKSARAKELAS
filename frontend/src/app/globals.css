@@ -112,3 +112,26 @@
     text-underline-offset: 3px;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .lms-print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

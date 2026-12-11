@@ -64,12 +64,16 @@ func NewCopilotService(cfg CopilotConfig) *CopilotService {
 }
 
 type NarrativeRequest struct {
-	StudentName  string   `json:"student_name"`
-	Element      string   `json:"element"`
-	Achieved     []string `json:"achieved"`
-	Developing   []string `json:"developing"`
-	TeacherNotes string   `json:"teacher_notes,omitempty"`
-	Tone         string   `json:"tone,omitempty"`
+	StudentName     string   `json:"student_name"`
+	StudentNickname string   `json:"student_nickname,omitempty"`
+	NIS             string   `json:"nis,omitempty"`
+	NISN            string   `json:"nisn,omitempty"`
+	ExtraNames      []string `json:"extra_names,omitempty"`
+	Element         string   `json:"element"`
+	Achieved        []string `json:"achieved"`
+	Developing      []string `json:"developing"`
+	TeacherNotes    string   `json:"teacher_notes,omitempty"`
+	Tone            string   `json:"tone,omitempty"`
 }
 
 type openAIChatMessage struct {
@@ -103,7 +107,19 @@ func (s *CopilotService) GenerateNarrative(ctx context.Context, req NarrativeReq
 		return s.ComposeDeterministic(req.StudentName, req.Element, req.Achieved, req.Developing, req.TeacherNotes), false
 	}
 
-	userPrompt := BuildPrompt(req.Element, req.Achieved, req.Developing, req.TeacherNotes, req.Tone)
+	piiCtx := PIIContext{
+		StudentName: req.StudentName,
+		Nickname:    req.StudentNickname,
+		NIS:         req.NIS,
+		NISN:        req.NISN,
+		ExtraNames:  req.ExtraNames,
+	}
+	scrubbedElement := ScrubPII(req.Element, piiCtx)
+	scrubbedAchieved := ScrubPIISlice(req.Achieved, piiCtx)
+	scrubbedDeveloping := ScrubPIISlice(req.Developing, piiCtx)
+	scrubbedNotes := ScrubPII(req.TeacherNotes, piiCtx)
+
+	userPrompt := BuildPrompt(scrubbedElement, scrubbedAchieved, scrubbedDeveloping, scrubbedNotes, req.Tone)
 
 	bodyPayload := openAIChatRequest{
 		Model: s.Config.Model,
@@ -129,10 +145,12 @@ func (s *CopilotService) GenerateNarrative(ctx context.Context, req NarrativeReq
 	httpReq.Header.Set("Authorization", "Bearer "+s.Config.APIKey)
 
 	resp, err := s.HTTPClient.Do(httpReq)
-	if err != nil || resp.StatusCode != http.StatusOK {
+	if resp != nil && resp.Body != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil || resp == nil || resp.StatusCode != http.StatusOK {
 		return s.ComposeDeterministic(req.StudentName, req.Element, req.Achieved, req.Developing, req.TeacherNotes), false
 	}
-	defer resp.Body.Close()
 
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -165,6 +183,9 @@ func (s *CopilotService) RestoreStudentName(text, studentName string) string {
 	cleaned = strings.ReplaceAll(cleaned, "[NAMA_ANANDA]", studentName)
 	cleaned = strings.ReplaceAll(cleaned, "[Nama Ananda]", studentName)
 	cleaned = strings.ReplaceAll(cleaned, "[nama ananda]", studentName)
+	cleaned = strings.ReplaceAll(cleaned, "[NAMA_SISWA]", studentName)
+	cleaned = strings.ReplaceAll(cleaned, "[Nama Siswa]", studentName)
+	cleaned = strings.ReplaceAll(cleaned, "[nama siswa]", studentName)
 	cleaned = strings.ReplaceAll(cleaned, "Ananda Ananda", "Ananda") // avoid accidental double prefix
 	return strings.TrimSpace(cleaned)
 }

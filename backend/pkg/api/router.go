@@ -63,6 +63,20 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 	teachingAssignmentRepo := NewTeachingAssignmentRepository(db)
 	classScheduleRepo := NewClassScheduleRepository(db)
 	mediaRepo := NewMediaRepository(db)
+	studentTokenRepo := NewStudentTokenRepository(db)
+	lmsClassroomRepo := NewLMSClassroomRepository(db)
+	lmsMaterialRepo := NewLMSMaterialRepository(db)
+	lmsAnnouncementRepo := NewLMSAnnouncementRepository(db)
+	lmsAssignmentRepo := NewLMSAssignmentRepository(db)
+	lmsAttendanceRepo := NewLMSAttendanceRepository(db)
+
+	redisClient := middleware.NewOptionalRedisClient()
+	middleware.ConfigureStudentTokenRevocation(redisClient, NewStudentSessionDBChecker(db))
+	rateLimitStore := middleware.NewRateLimitStore(redisClient)
+	loginRateLimiter := middleware.LoginRateLimiter(rateLimitStore)
+	refreshRateLimiter := middleware.RefreshRateLimiter(rateLimitStore)
+	mediaUploadRateLimiter := middleware.MediaUploadRateLimiter(rateLimitStore)
+	studentRedeemRateLimiter := middleware.StudentTokenRedeemRateLimiter(rateLimitStore)
 
 	r := gin.Default()
 	if rawProxies := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES")); rawProxies != "" {
@@ -102,6 +116,7 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 	v1 := r.Group("/api/v1")
 	subGuard := RequireActiveSubscription(db)
 	staffWriteRoles := middleware.RequireRoles("super_admin", "admin", "wali_kelas", "guru_mapel", "guru")
+	staffReadRoles := middleware.RequireRoles("super_admin", "admin", "kepsek", "wali_kelas", "guru_mapel", "guru")
 	{
 		v1.GET("/", bookRepository.Healthcheck)
 		v1.HEAD("/", bookRepository.Healthcheck)
@@ -253,9 +268,57 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 		v1.DELETE("/schedules/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), subGuard, classScheduleRepo.Delete)
 
 		// Fase 1.4: Unified Private Media Storage
-		v1.POST("/media/upload", middleware.APIKeyAuth(), middleware.JWTAuth(), subGuard, mediaRepo.Upload)
+		v1.POST("/media/upload", middleware.APIKeyAuth(), middleware.JWTAuth(), mediaUploadRateLimiter, subGuard, mediaRepo.Upload)
 		v1.GET("/media/:id/stream", middleware.APIKeyAuth(), middleware.JWTAuth(), mediaRepo.Stream)
 		v1.GET("/media/:id/presign", middleware.APIKeyAuth(), middleware.JWTAuth(), mediaRepo.Presign)
+
+		// Fase 2.1: Per-Session Student Access Tokens
+		v1.POST("/student-tokens/redeem", middleware.APIKeyAuth(), studentRedeemRateLimiter, studentTokenRepo.RedeemToken)
+		v1.GET("/student-sessions", middleware.APIKeyAuth(), middleware.JWTAuth(), staffReadRoles, studentTokenRepo.ListSessions)
+		v1.POST("/student-sessions", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, studentTokenRepo.CreateSession)
+		v1.POST("/student-sessions/:id/tokens/generate", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, studentTokenRepo.GenerateTokens)
+		v1.POST("/student-sessions/:id/tokens/generate-pdf", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, studentTokenRepo.GenerateTokensPDF)
+		v1.GET("/student-sessions/:id/tokens", middleware.APIKeyAuth(), middleware.JWTAuth(), staffReadRoles, studentTokenRepo.ListSessionTokens)
+		v1.POST("/student-sessions/:id/tokens/:student_id/rotate", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, studentTokenRepo.RotateStudentToken)
+		v1.POST("/student-sessions/:id/tokens/:student_id/revoke", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, studentTokenRepo.RevokeStudentToken)
+		v1.POST("/student-sessions/:id/close", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, studentTokenRepo.CloseSession)
+
+		// Fase 2.2: Virtual Classrooms, Modules, Materials & Announcements
+		v1.GET("/lms/classrooms", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsClassroomRepo.ListClassrooms)
+		v1.GET("/lms/classrooms/:ta_id", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsClassroomRepo.GetClassroom)
+		v1.GET("/lms/classrooms/:ta_id/modules", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsClassroomRepo.ListModules)
+		v1.POST("/lms/classrooms/:ta_id/modules", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsClassroomRepo.CreateModule)
+		v1.PUT("/lms/modules/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsClassroomRepo.UpdateModule)
+		v1.DELETE("/lms/modules/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsClassroomRepo.DeleteModule)
+		v1.POST("/lms/classrooms/:ta_id/materials", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsMaterialRepo.CreateMaterial)
+		v1.GET("/lms/materials/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsMaterialRepo.GetMaterial)
+		v1.PUT("/lms/materials/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsMaterialRepo.UpdateMaterial)
+		v1.DELETE("/lms/materials/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsMaterialRepo.DeleteMaterial)
+		v1.POST("/lms/materials/:id/progress", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("siswa"), subGuard, lmsMaterialRepo.RecordProgress)
+		v1.GET("/lms/classrooms/:ta_id/progress", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsMaterialRepo.ClassroomProgress)
+		v1.GET("/lms/classrooms/:ta_id/announcements", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAnnouncementRepo.ListAnnouncements)
+		v1.POST("/lms/classrooms/:ta_id/announcements", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAnnouncementRepo.CreateAnnouncement)
+		v1.PUT("/lms/announcements/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAnnouncementRepo.UpdateAnnouncement)
+		v1.DELETE("/lms/announcements/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAnnouncementRepo.DeleteAnnouncement)
+
+		// Fase 2.3: LMS Assignments, Submissions & Grading
+		v1.GET("/lms/classrooms/:ta_id/assignments", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAssignmentRepo.ListAssignments)
+		v1.POST("/lms/classrooms/:ta_id/assignments", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAssignmentRepo.CreateAssignment)
+		v1.GET("/lms/assignments/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAssignmentRepo.GetAssignment)
+		v1.PUT("/lms/assignments/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAssignmentRepo.UpdateAssignment)
+		v1.DELETE("/lms/assignments/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAssignmentRepo.DeleteAssignment)
+		v1.POST("/lms/assignments/:id/submissions", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("siswa"), subGuard, lmsAssignmentRepo.SubmitAssignment)
+		v1.GET("/lms/assignments/:id/submissions", middleware.APIKeyAuth(), middleware.JWTAuth(), staffReadRoles, lmsAssignmentRepo.ListSubmissions)
+		v1.GET("/lms/submissions/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAssignmentRepo.GetSubmission)
+		v1.PUT("/lms/submissions/:id/grade", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAssignmentRepo.GradeSubmission)
+
+		// Fase 2.4: Per-Session Attendance & 423-Safe E-Raport Sync
+		v1.GET("/lms/attendance/sessions", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAttendanceRepo.ListSessions)
+		v1.POST("/lms/attendance/sessions", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAttendanceRepo.CreateSession)
+		v1.GET("/lms/attendance/sessions/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAttendanceRepo.GetSession)
+		v1.PUT("/lms/attendance/sessions/:id/records", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, lmsAttendanceRepo.UpsertRecords)
+		v1.GET("/lms/attendance/summary", middleware.APIKeyAuth(), middleware.JWTAuth(), lmsAttendanceRepo.Summary)
+		v1.POST("/lms/attendance/sync-report", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin", "wali_kelas", "guru"), subGuard, lmsAttendanceRepo.SyncToReport)
 
 		v1.GET("/schools", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), schoolRepository.ListSchools)
 		v1.POST("/schools", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin"), schoolRepository.CreateSchool)
@@ -277,8 +340,8 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 		v1.PUT("/subscription-invoices/:id/void", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin"), subscriptionRepository.VoidInvoice)
 		v1.GET("/subscription-invoices/:id/pdf", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), subscriptionRepository.PrintInvoicePDF)
 
-		v1.POST("/login", middleware.APIKeyAuth(), userRepository.LoginHandler)
-		v1.POST("/refresh", middleware.APIKeyAuth(), userRepository.RefreshTokenHandler)
+		v1.POST("/login", middleware.APIKeyAuth(), loginRateLimiter, userRepository.LoginHandler)
+		v1.POST("/refresh", middleware.APIKeyAuth(), refreshRateLimiter, userRepository.RefreshTokenHandler)
 		v1.POST("/logout", middleware.APIKeyAuth(), userRepository.LogoutHandler)
 		v1.POST("/logout-all", middleware.APIKeyAuth(), middleware.JWTAuth(), userRepository.LogoutAllHandler)
 		v1.POST("/register", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), subGuard, userRepository.RegisterHandler)
@@ -291,8 +354,11 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 		v1.POST("/users/:id/impersonate", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), userRepository.ImpersonateTeacher)
 		v1.DELETE("/teachers/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), subGuard, userRepository.DeleteTeacher)
 	}
-	r.GET("/docs", ScalarDocs)
-	r.GET("/openapi.yaml", OpenAPIDoc)
+	// SEC-17: Do not expose interactive API docs in release mode unless explicitly enabled.
+	if gin.Mode() != gin.ReleaseMode || strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_API_DOCS")), "true") {
+		r.GET("/docs", ScalarDocs)
+		r.GET("/openapi.yaml", OpenAPIDoc)
+	}
 
 	return r
 }

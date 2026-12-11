@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/database"
@@ -15,10 +16,30 @@ import (
 
 // ActorContext captures the authenticated caller's verified identity & tenant scope.
 type ActorContext struct {
-	UserID   string
-	Username string
-	Role     string
-	SchoolID *string
+	UserID         string
+	Username       string
+	Role           string
+	SchoolID       *string
+	StudentID      string
+	SessionID      string
+	StudentTokenID string
+	TokenScope     string
+}
+
+func contextClaimString(c *gin.Context, key string) string {
+	if val, exists := c.Get(key); exists {
+		if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	if claimsAny, exists := c.Get("user"); exists {
+		if claims, ok := claimsAny.(map[string]any); ok {
+			if s, _ := claims[key].(string); strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
 }
 
 // resolveActor extracts the authenticated caller from Gin context and resolves UserID
@@ -29,31 +50,21 @@ func resolveActor(db database.Database, c *gin.Context) (ActorContext, bool) {
 		return ActorContext{}, false
 	}
 
-	userID := ""
-	if val, exists := c.Get("user_id"); exists {
-		if s, ok := val.(string); ok {
-			userID = strings.TrimSpace(s)
-		}
-	}
-	if userID == "" {
-		if claimsAny, exists := c.Get("user"); exists {
-			if claims, ok := claimsAny.(map[string]any); ok {
-				if s, _ := claims["user_id"].(string); strings.TrimSpace(s) != "" {
-					userID = strings.TrimSpace(s)
-				}
-			}
-		}
-	}
+	userID := contextClaimString(c, "user_id")
 	username := callerUsernameFromContext(c)
 
 	actor := ActorContext{
-		UserID:   userID,
-		Username: username,
-		Role:     strings.ToLower(strings.TrimSpace(role)),
-		SchoolID: schoolID,
+		UserID:         userID,
+		Username:       username,
+		Role:           strings.ToLower(strings.TrimSpace(role)),
+		SchoolID:       schoolID,
+		StudentID:      contextClaimString(c, "student_id"),
+		SessionID:      contextClaimString(c, "session_id"),
+		StudentTokenID: contextClaimString(c, "st_id"),
+		TokenScope:     contextClaimString(c, "token_scope"),
 	}
 
-	if actor.UserID == "" && actor.Username != "" && db != nil && !auth.IsSchoolOversightRole(actor.Role) {
+	if actor.UserID == "" && actor.StudentID == "" && actor.Username != "" && db != nil && !auth.IsSchoolOversightRole(actor.Role) {
 		var u models.User
 		q := db.Where("LOWER(username) = LOWER(?)", actor.Username)
 		if actor.SchoolID != nil && strings.TrimSpace(*actor.SchoolID) != "" {
@@ -114,6 +125,9 @@ func ScopedClassIDs(db database.Database, actor ActorContext) (bool, []string, e
 	role := strings.ToLower(strings.TrimSpace(actor.Role))
 	if auth.IsSchoolOversightRole(role) {
 		return true, nil, nil
+	}
+	if role == auth.RoleSiswa && strings.TrimSpace(actor.StudentID) != "" {
+		return false, classesForStudents(db, actor.SchoolID, []string{strings.TrimSpace(actor.StudentID)}), nil
 	}
 	if strings.TrimSpace(actor.UserID) == "" {
 		return false, []string{}, nil
@@ -210,6 +224,9 @@ func ScopedStudentIDs(db database.Database, actor ActorContext) (bool, []string,
 	role := strings.ToLower(strings.TrimSpace(actor.Role))
 	if auth.IsSchoolOversightRole(role) {
 		return true, nil, nil
+	}
+	if role == auth.RoleSiswa && strings.TrimSpace(actor.StudentID) != "" {
+		return false, []string{strings.TrimSpace(actor.StudentID)}, nil
 	}
 	if strings.TrimSpace(actor.UserID) == "" {
 		return false, []string{}, nil
@@ -748,4 +765,174 @@ func requireClassAccess(db database.Database, c *gin.Context, classID string) bo
 		return false
 	}
 	return true
+}
+
+// resolveActorStudentID returns the single verified student_id for a siswa actor
+// (either from student session token claim or linked students.user_id).
+func resolveActorStudentID(db database.Database, actor ActorContext) (string, error) {
+	if strings.ToLower(strings.TrimSpace(actor.Role)) != auth.RoleSiswa {
+		return "", nil
+	}
+	if sid := strings.TrimSpace(actor.StudentID); sid != "" {
+		// Verify student still belongs to actor's school.
+		var st models.Student
+		q := db.Where("id = ?", sid)
+		if actor.SchoolID != nil && strings.TrimSpace(*actor.SchoolID) != "" {
+			q = q.Where("school_id = ?", strings.TrimSpace(*actor.SchoolID))
+		}
+		if err := q.First(&st).Error(); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return "", nil
+			}
+			return "", err
+		}
+		return st.ID, nil
+	}
+	_, ids, err := ScopedStudentIDs(db, actor)
+	if err != nil || len(ids) == 0 {
+		return "", err
+	}
+	return ids[0], nil
+}
+
+// CanAccessTeachingAssignment checks tenant boundary AND object-level read access
+// for a teaching_assignment (virtual classroom), including student session token scope locks.
+func CanAccessTeachingAssignment(db database.Database, actor ActorContext, taID string) (bool, *models.TeachingAssignment, error) {
+	taID = strings.TrimSpace(taID)
+	if db == nil || taID == "" {
+		return false, nil, nil
+	}
+	var ta models.TeachingAssignment
+	q := db.Where("id = ?", taID)
+	role := strings.ToLower(strings.TrimSpace(actor.Role))
+	if role != auth.RoleSuperAdmin {
+		if actor.SchoolID == nil || strings.TrimSpace(*actor.SchoolID) == "" {
+			return false, nil, nil
+		}
+		q = q.Where("school_id = ?", strings.TrimSpace(*actor.SchoolID))
+	}
+	if err := q.First(&ta).Error(); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil, nil
+		}
+		return false, nil, err
+	}
+
+	if auth.IsSchoolOversightRole(role) {
+		return true, &ta, nil
+	}
+
+	switch role {
+	case auth.RoleGuruMapel:
+		if strings.TrimSpace(actor.UserID) == "" || !ta.IsActive {
+			return false, nil, nil
+		}
+		return strings.TrimSpace(ta.TeacherID) == strings.TrimSpace(actor.UserID), &ta, nil
+
+	case auth.RoleWaliKelas, auth.LegacyRoleGuru:
+		if strings.TrimSpace(actor.UserID) == "" {
+			return false, nil, nil
+		}
+		if ta.IsActive && strings.TrimSpace(ta.TeacherID) == strings.TrimSpace(actor.UserID) {
+			return true, &ta, nil
+		}
+		homeroomOK, err := CanManageHomeroomClass(db, actor, ta.ClassID)
+		if err != nil || !homeroomOK {
+			return false, nil, err
+		}
+		return true, &ta, nil
+
+	case auth.RoleSiswa:
+		// If authenticated via a student session token, enforce session class & optional TA lock.
+		if sid := strings.TrimSpace(actor.SessionID); sid != "" {
+			var sess models.StudentAccessSession
+			sq := db.Where("id = ? AND school_id = ?", sid, ta.SchoolID)
+			if err := sq.First(&sess).Error(); err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return false, nil, nil
+				}
+				return false, nil, err
+			}
+			now := time.Now().UTC()
+			if sess.Status != models.StudentSessionStatusActive || now.After(sess.ExpiresAt) {
+				return false, nil, nil
+			}
+			if strings.TrimSpace(sess.ClassID) != strings.TrimSpace(ta.ClassID) {
+				return false, nil, nil
+			}
+			if sess.TeachingAssignmentID != nil && strings.TrimSpace(*sess.TeachingAssignmentID) != "" {
+				if strings.TrimSpace(*sess.TeachingAssignmentID) != strings.TrimSpace(ta.ID) {
+					return false, nil, nil
+				}
+			}
+		}
+		allowed, err := CanAccessClass(db, actor, ta.ClassID)
+		if err != nil || !allowed {
+			return false, nil, err
+		}
+		return true, &ta, nil
+
+	case auth.RoleOrangTua:
+		allowed, err := CanAccessClass(db, actor, ta.ClassID)
+		if err != nil || !allowed {
+			return false, nil, err
+		}
+		return true, &ta, nil
+
+	default:
+		return false, nil, nil
+	}
+}
+
+// CanManageTeachingAssignment checks whether actor may create/update/delete LMS content
+// or grade submissions for a teaching_assignment.
+// Strictly blocks kepsek, siswa, orang_tua, and other guru_mapel teaching different subjects in the same class.
+func CanManageTeachingAssignment(db database.Database, actor ActorContext, taID string) (bool, *models.TeachingAssignment, error) {
+	taID = strings.TrimSpace(taID)
+	if db == nil || taID == "" {
+		return false, nil, nil
+	}
+	role := strings.ToLower(strings.TrimSpace(actor.Role))
+	if role == auth.RoleKepsek || role == auth.RoleSiswa || role == auth.RoleOrangTua {
+		return false, nil, nil
+	}
+
+	var ta models.TeachingAssignment
+	q := db.Where("id = ?", taID)
+	if role != auth.RoleSuperAdmin {
+		if actor.SchoolID == nil || strings.TrimSpace(*actor.SchoolID) == "" {
+			return false, nil, nil
+		}
+		q = q.Where("school_id = ?", strings.TrimSpace(*actor.SchoolID))
+	}
+	if err := q.First(&ta).Error(); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil, nil
+		}
+		return false, nil, err
+	}
+
+	if auth.IsAdminLike(role) {
+		return true, &ta, nil
+	}
+	if strings.TrimSpace(actor.UserID) == "" {
+		return false, nil, nil
+	}
+	if role == auth.RoleGuruMapel {
+		if !ta.IsActive {
+			return false, nil, nil
+		}
+		return strings.TrimSpace(ta.TeacherID) == strings.TrimSpace(actor.UserID), &ta, nil
+	}
+	if role == auth.RoleWaliKelas || role == auth.LegacyRoleGuru {
+		if ta.IsActive && strings.TrimSpace(ta.TeacherID) == strings.TrimSpace(actor.UserID) {
+			return true, &ta, nil
+		}
+		homeroomOK, err := CanManageHomeroomClass(db, actor, ta.ClassID)
+		if err != nil || !homeroomOK {
+			return false, nil, err
+		}
+		return true, &ta, nil
+	}
+	return false, nil, nil
 }

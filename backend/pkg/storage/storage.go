@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,47 @@ func NewFromEnv() (Driver, error) {
 		return nil, fmt.Errorf("unsupported STORAGE_DRIVER %q", driver)
 	}
 	return newS3CompatibleFromEnv()
+}
+
+// ValidateFromEnv builds the configured storage driver and performs an active readiness probe.
+// For s3, r2, or minio, it verifies the bucket exists within a 5-second timeout.
+func ValidateFromEnv(ctx context.Context) (Driver, error) {
+	drv, err := NewFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	switch d := drv.(type) {
+	case *filesystem:
+		if err := os.MkdirAll(d.root, 0750); err != nil {
+			return nil, fmt.Errorf("failed to initialize filesystem storage root %q: %w", d.root, err)
+		}
+		return d, nil
+	case *minioDriver:
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		exists, err := d.client.BucketExists(probeCtx, d.bucket)
+		if err != nil {
+			return nil, fmt.Errorf("object storage readiness check failed for bucket %q: %w", d.bucket, err)
+		}
+		if !exists {
+			return nil, fmt.Errorf("object storage bucket %q does not exist", d.bucket)
+		}
+		return d, nil
+	default:
+		return drv, nil
+	}
+}
+
+// MustNewFromEnv validates storage from environment and terminates the process on error.
+func MustNewFromEnv(ctx context.Context) Driver {
+	drv, err := ValidateFromEnv(ctx)
+	if err != nil {
+		log.Fatalf("fatal storage initialization error: %v", err)
+	}
+	return drv
 }
 
 type filesystem struct{ root string }

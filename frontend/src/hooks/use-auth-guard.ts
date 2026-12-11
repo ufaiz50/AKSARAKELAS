@@ -21,6 +21,15 @@ export function useAuthGuard(): { status: AuthGuardStatus } {
         return;
       }
 
+      if (auth.isTokenSession()) {
+        auth.clear();
+        if (active) {
+          setStatus("unauthenticated");
+          router.replace("/join?expired=1");
+        }
+        return;
+      }
+
       let exitedImpersonation = false;
       if (auth.isImpersonating()) {
         const restored = auth.stopImpersonation();

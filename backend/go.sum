@@ -1,7 +1,5 @@
 github.com/KyleBanks/depth v1.2.1 h1:5h8fQADFrWtarTdtDudMmGsC7GPbOAu6RVB3ffsVFHc=
 github.com/KyleBanks/depth v1.2.1/go.mod h1:jzSb9d0L43HxTQfT+oSA1EEp2q+ne2uh6XgeJcm8brE=
-github.com/araujo88/gin-gonic-xss-middleware v0.0.0-20221014023455-d89f16de6a7e h1:LU3BP3OY2A0Gt5558uX8Szp7w6cpzU2HNt3St2nYL7k=
-github.com/araujo88/gin-gonic-xss-middleware v0.0.0-20221014023455-d89f16de6a7e/go.mod h1:7x5y9MHi7dSAbezjWCmFJLFd01YHn22LjARH8dXZ1ds=
 github.com/aymerick/douceur v0.2.0 h1:Mv+mAeH1Q+n9Fr+oyamOlAkUNPWPlA8PPGR0QAaYuPk=
 github.com/aymerick/douceur v0.2.0/go.mod h1:wlT5vV2O3h55X9m7iVYN0TBM0NH/MmbLnd30/FjWUq4=
 github.com/boombuler/barcode v1.0.0/go.mod h1:paBWMcWSl3LHKBqUq+rly7CNSldXjb2rDl3JlRe0mD8=

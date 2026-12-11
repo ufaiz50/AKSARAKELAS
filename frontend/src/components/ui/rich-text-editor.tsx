@@ -9,7 +9,7 @@ import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 // ── Toolbar Icons ─────────────────────────────────────────────────────────────
 
@@ -38,9 +38,22 @@ function Sep() {
 interface RichTextEditorProps {
     value: string;        // HTML string (body fragment)
     onChange: (html: string) => void;
+    onUploadImage?: (file: File) => Promise<string>;
+    variant?: "document" | "lms";
+    minHeightClass?: string;
 }
 
-export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
+export function RichTextEditor({
+    value,
+    onChange,
+    onUploadImage,
+    variant = "document",
+    minHeightClass,
+}: RichTextEditorProps) {
+    const [uploadingImage, setUploadingImage] = useState(false);
+    const [imageError, setImageError] = useState<string | null>(null);
+    const isLms = variant === "lms";
+
     const editor = useEditor({
         extensions: [
             StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
@@ -49,7 +62,7 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
             Color,
             Underline,
             Highlight.configure({ multicolor: true }),
-            Image.configure({ inline: false, allowBase64: true }),
+            Image.configure({ inline: false, allowBase64: !onUploadImage }),
             Link.configure({ openOnClick: false }),
         ],
         content: value,
@@ -57,9 +70,10 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
         onUpdate: ({ editor }) => onChange(editor.getHTML()),
         editorProps: {
             attributes: {
-                class:
-                    "min-h-[400px] px-12 py-10 focus:outline-none text-slate-800 text-[13px] leading-relaxed",
-                style: "font-family: 'Times New Roman', serif;",
+                class: isLms
+                    ? `${minHeightClass ?? "min-h-[180px]"} px-4 py-3 focus:outline-none text-slate-800 text-sm leading-relaxed prose prose-slate max-w-none`
+                    : `${minHeightClass ?? "min-h-[400px]"} px-12 py-10 focus:outline-none text-slate-800 text-[13px] leading-relaxed`,
+                ...(isLms ? {} : { style: "font-family: 'Times New Roman', serif;" }),
             },
         },
     });
@@ -75,13 +89,27 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
     if (!editor) return null;
 
     const addImage = () => {
-        // file input trick
         const input = document.createElement("input");
         input.type = "file";
-        input.accept = "image/*";
-        input.onchange = () => {
+        input.accept = onUploadImage ? "image/jpeg,image/png,image/webp" : "image/*";
+        input.onchange = async () => {
             const file = input.files?.[0];
             if (!file) return;
+            setImageError(null);
+            if (onUploadImage) {
+                setUploadingImage(true);
+                try {
+                    const uploadedUrl = await onUploadImage(file);
+                    if (uploadedUrl) {
+                        editor.chain().focus().setImage({ src: uploadedUrl, alt: file.name }).run();
+                    }
+                } catch (err) {
+                    setImageError(err instanceof Error ? err.message : "Gagal mengunggah gambar.");
+                } finally {
+                    setUploadingImage(false);
+                }
+                return;
+            }
             const reader = new FileReader();
             reader.onload = (e) => {
                 const src = e.target?.result as string;
@@ -198,23 +226,37 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
             </div>
 
             {/* ── Page canvas ── */}
-            <div className="overflow-y-auto max-h-[500px] bg-slate-200 px-6 py-6">
-                <div
-                    className="mx-auto shadow-md"
-                    style={{
-                        background: "white",
-                        width: "210mm",
-                        minHeight: "297mm",
-                        position: "relative",
-                    }}
-                >
+            {isLms ? (
+                <div className="overflow-y-auto max-h-[380px] bg-white">
                     <EditorContent editor={editor} />
                 </div>
-            </div>
+            ) : (
+                <div className="overflow-y-auto max-h-[500px] bg-slate-200 px-6 py-6">
+                    <div
+                        className="mx-auto shadow-md"
+                        style={{
+                            background: "white",
+                            width: "210mm",
+                            minHeight: "297mm",
+                            position: "relative",
+                        }}
+                    >
+                        <EditorContent editor={editor} />
+                    </div>
+                </div>
+            )}
 
             {/* ── Status bar ── */}
-            <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-400 flex justify-between">
-                <span>Format A4 · Gunakan placeholder: {"{{StudentName}}"} dll.</span>
+            <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                <span>
+                    {uploadingImage
+                        ? "Mengunggah gambar..."
+                        : imageError
+                            ? imageError
+                            : isLms
+                                ? "Editor Materi LMS · Gambar diunggah aman ke penyimpanan sekolah"
+                                : "Format A4 · Gunakan placeholder: {{StudentName}} dll."}
+                </span>
                 <span>{editor.storage.characterCount?.characters?.() ?? ""}</span>
             </div>
         </div>

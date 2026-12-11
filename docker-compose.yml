@@ -77,6 +77,7 @@ services:
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - COOKIE_SAMESITE=${COOKIE_SAMESITE:-lax}
       - API_SECRET_KEY=${API_SECRET_KEY:-change-me}
+      - STUDENT_TOKEN_PEPPER=${STUDENT_TOKEN_PEPPER:-}
       # Storage Engine (filesystem | s3 | minio)
       - STORAGE_DRIVER=${STORAGE_DRIVER:-filesystem}
       - STORAGE_LOCAL_DIR=${STORAGE_LOCAL_DIR:-data/uploads}

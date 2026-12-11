@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   BookOpenCheck,
   BookText,
   Briefcase,
@@ -14,8 +15,10 @@ import {
   CalendarDays,
   ChevronDown,
   ClipboardList,
+  Clock,
   FileSpreadsheet,
   FolderTree,
+  KeyRound,
   Layers,
   Link2,
   LogOut,
@@ -97,6 +100,7 @@ const menuSections: MenuSection[] = [
     title: "Akademik",
     items: [
       { href: "/dashboard", label: "Dasbor", icon: BarChart3, roles: ALL_7_ROLES },
+      { href: "/kelas", label: "Kelas Virtual", icon: BookOpen, roles: ALL_7_ROLES },
       { href: "/schedules", label: "Jadwal Pelajaran", icon: CalendarClock, roles: ALL_7_ROLES },
       {
         href: "/teaching-assignments",
@@ -207,19 +211,26 @@ const menuSections: MenuSection[] = [
 
 function getBottomNavItems(
   role: CanonicalRole | null,
+  isTokenSession = false,
 ): { href: string; label: string; icon: React.ComponentType<{ className?: string }> }[] {
+  if (isTokenSession) {
+    return [
+      { href: "/kelas", label: "Kelas", icon: BookOpen },
+      { href: "/schedules", label: "Jadwal", icon: CalendarClock },
+    ];
+  }
   if (role === "siswa") {
     return [
       { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
+      { href: "/kelas", label: "Kelas", icon: BookOpen },
       { href: "/schedules", label: "Jadwal", icon: CalendarClock },
       { href: "/reports", label: "Rapor", icon: ClipboardList },
-      { href: "/profile", label: "Profil", icon: UserRound },
     ];
   }
   if (role === "orang_tua") {
     return [
       { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
-      { href: "/schedules", label: "Jadwal", icon: CalendarClock },
+      { href: "/kelas", label: "Kelas", icon: BookOpen },
       { href: "/parent-links", label: "Anak", icon: Link2 },
       { href: "/reports", label: "Rapor", icon: ClipboardList },
     ];
@@ -227,14 +238,14 @@ function getBottomNavItems(
   if (role === "kepsek") {
     return [
       { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
-      { href: "/schedules", label: "Jadwal", icon: CalendarClock },
+      { href: "/kelas", label: "Kelas", icon: BookOpen },
       { href: "/classes", label: "Rombel", icon: School2 },
       { href: "/reports", label: "Rapor", icon: ClipboardList },
     ];
   }
   return [
     { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
-    { href: "/schedules", label: "Jadwal", icon: CalendarClock },
+    { href: "/kelas", label: "Kelas", icon: BookOpen },
     { href: "/grades", label: "Penilaian", icon: BookOpenCheck },
     { href: "/reports", label: "Rapor", icon: ClipboardList },
   ];
@@ -293,6 +304,40 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const hasToken = isClient && Boolean(auth.getToken());
   const impersonating = isClient ? auth.isImpersonating() : false;
   const impersonatedBy = isClient ? auth.getImpersonatedBy() : null;
+  const isTokenSession = isClient ? auth.isTokenSession() : false;
+  const studentSession = isClient ? auth.getStudentSession() : null;
+  const [sessionRemainingLabel, setSessionRemainingLabel] = useState<string>("");
+
+  useEffect(() => {
+    if (!isTokenSession || !studentSession?.expiresAt) {
+      return;
+    }
+    const updateRemaining = () => {
+      const expMs = new Date(studentSession.expiresAt).getTime();
+      if (Number.isNaN(expMs)) {
+        setSessionRemainingLabel("");
+        return;
+      }
+      const diffSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+      if (diffSec <= 0) {
+        auth.clear();
+        queryClient.clear();
+        router.replace("/join?expired=1");
+        return;
+      }
+      const hrs = Math.floor(diffSec / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      const secs = diffSec % 60;
+      if (hrs > 0) {
+        setSessionRemainingLabel(`${hrs}j ${String(mins).padStart(2, "0")}m`);
+      } else {
+        setSessionRemainingLabel(`${mins}m ${String(secs).padStart(2, "0")}d`);
+      }
+    };
+    updateRemaining();
+    const timer = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(timer);
+  }, [isTokenSession, studentSession?.expiresAt, queryClient, router]);
 
   const toggleSidebar = () => {
     const next = !sidebarCollapsed;
@@ -304,10 +349,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Fetch /me for avatar + display name
+  // Fetch /me for avatar + display name (skip for student token sessions, which have no users row)
   const { data: meData } = useQuery({
     queryKey: ["me", username ?? "", jwtSchoolId ?? ""],
-    enabled: hasToken,
+    enabled: hasToken && !isTokenSession,
     queryFn: async () =>
       (
         await api.get<{
@@ -317,10 +362,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     staleTime: 5 * 60 * 1000,
   });
 
-  // Fetch academic years for active academic badge in header
+  // Fetch academic years for active academic badge in header (skip for student token sessions)
   const { data: yearsData } = useQuery({
     queryKey: ["academic-years-header", selectedSchoolId ?? jwtSchoolId ?? "", username ?? ""],
-    enabled: hasToken,
+    enabled: hasToken && !isTokenSession,
     queryFn: async () =>
       (
         await api.get<ListResponse<{ id?: EntityId; year: string; is_active?: boolean }>>(
@@ -378,17 +423,30 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     return `https://wa.me/6281234567890?text=${text}`;
   }, [schoolName]);
 
-  const displayName = meData?.nama_lengkap || username || "Pengguna";
-  const avatar = meData?.avatar || "";
+  const displayName = isTokenSession
+    ? studentSession?.studentName || "Siswa Sesi"
+    : meData?.nama_lengkap || username || "Pengguna";
+  const avatar = isTokenSession ? "" : meData?.avatar || "";
   const initials = displayName ? displayName.slice(0, 2).toUpperCase() : "AK";
 
   // 7-role route guard
   useEffect(() => {
     if (!role) return;
+    if (isTokenSession) {
+      const allowedTokenPaths = ["/kelas", "/schedules"];
+      const ok = allowedTokenPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+      if (!ok) {
+        const target = studentSession?.teachingAssignmentId
+          ? `/kelas/${encodeURIComponent(studentSession.teachingAssignmentId)}`
+          : "/kelas";
+        router.replace(target);
+      }
+      return;
+    }
     if (!canAccessPath(role, pathname)) {
       router.replace("/dashboard");
     }
-  }, [pathname, role, router]);
+  }, [pathname, role, router, isTokenSession, studentSession?.teachingAssignmentId]);
 
   // Close profile dropdown when clicking outside
   useEffect(() => {
@@ -412,15 +470,29 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   const filteredSections = useMemo(() => {
+    if (isTokenSession) {
+      return [
+        {
+          title: "Sesi Belajar",
+          items: [
+            { href: "/kelas", label: "Kelas Virtual", icon: BookOpen, roles: ALL_7_ROLES },
+            { href: "/schedules", label: "Jadwal Pelajaran", icon: CalendarClock, roles: ALL_7_ROLES },
+          ],
+        },
+      ];
+    }
     return menuSections
       .map((section) => ({
         ...section,
         items: section.items.filter((item) => !role || item.roles.includes(role)),
       }))
       .filter((section) => section.items.length > 0);
-  }, [role]);
+  }, [role, isTokenSession]);
 
-  const bottomNavItems = useMemo(() => getBottomNavItems(role), [role]);
+  const bottomNavItems = useMemo(
+    () => getBottomNavItems(role, isTokenSession),
+    [role, isTokenSession],
+  );
 
   const currentPageLabel = useMemo(() => {
     for (const sec of menuSections) {
@@ -442,14 +514,17 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   };
 
   const onLogout = async () => {
-    try {
-      await api.post("/logout", {});
-    } catch {
-      // ignore
+    const wasTokenSession = auth.isTokenSession();
+    if (!wasTokenSession) {
+      try {
+        await api.post("/logout", {});
+      } catch {
+        // ignore
+      }
     }
     auth.clearToken();
     queryClient.clear();
-    router.push("/login");
+    router.push(wasTokenSession ? "/join" : "/login");
   };
 
   return (
@@ -457,14 +532,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="no-print fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Unified Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/90 bg-white transition-all duration-200 ease-out lg:sticky lg:top-0 lg:z-30 lg:h-screen ${
+        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/90 bg-white transition-all duration-200 ease-out lg:sticky lg:top-0 lg:z-30 lg:h-screen ${
           sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"
         } ${mobileMenuOpen ? "w-64 translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"}`}
       >
@@ -474,7 +549,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             sidebarCollapsed ? "lg:justify-center lg:px-2" : "justify-between"
           }`}
         >
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-3">
+          <Link href={isTokenSession ? "/kelas" : "/dashboard"} className="flex min-w-0 items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/logo.svg"
@@ -603,7 +678,40 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-30">
+        <div className="no-print sticky top-0 z-30">
+          {isTokenSession && studentSession && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-950 sm:px-6"
+            >
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-800">
+                  <KeyRound className="size-3" />
+                  Sesi Token Siswa
+                </span>
+                <span className="truncate font-bold text-slate-900">
+                  {studentSession.studentName}
+                </span>
+                <span className="text-indigo-400">·</span>
+                <span className="truncate text-indigo-900">{studentSession.sessionTitle}</span>
+                {sessionRemainingLabel && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100/90 px-2 py-0.5 text-[11px] font-bold text-indigo-900 tabular-nums">
+                    <Clock className="size-3" />
+                    Sisa {sessionRemainingLabel}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-900 transition hover:bg-indigo-100"
+              >
+                <LogOut className="size-3.5" />
+                Keluar Sesi
+              </button>
+            </div>
+          )}
+
           {impersonating && (
             <div
               role="status"
@@ -787,22 +895,26 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         {getRoleLabel(role)}
                       </div>
                     </div>
-                    <Link
-                      href="/profile"
-                      onClick={() => setDropdownOpen(false)}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <UserRound className="size-4 text-slate-500" />
-                      Profil Saya
-                    </Link>
-                    <hr className="my-1 border-slate-100" />
+                    {!isTokenSession && (
+                      <>
+                        <Link
+                          href="/profile"
+                          onClick={() => setDropdownOpen(false)}
+                          className="flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                        >
+                          <UserRound className="size-4 text-slate-500" />
+                          Profil Saya
+                        </Link>
+                        <hr className="my-1 border-slate-100" />
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={onLogout}
                       className="flex w-full items-center gap-2.5 px-3.5 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
                     >
                       <LogOut className="size-4" />
-                      Keluar Aplikasi
+                      {isTokenSession ? "Keluar Sesi" : "Keluar Aplikasi"}
                     </button>
                   </div>
                 )}
@@ -872,7 +984,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Navigasi cepat"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
       >
         {bottomNavItems.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);

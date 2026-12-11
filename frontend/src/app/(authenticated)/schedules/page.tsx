@@ -109,9 +109,10 @@ export default function SchedulesPage() {
 
   const role = auth.getRole();
   const username = auth.getUsername();
+  const isTokenSession = auth.isTokenSession();
   const isSuperAdmin = role === "super_admin";
-  const canWrite = isAdminLike(role);
-  const hideTeacherFilter = isStudentOrParent(role);
+  const canWrite = isAdminLike(role) && !isTokenSession;
+  const hideTeacherFilter = isStudentOrParent(role) || isTokenSession;
   const schoolQuery =
     isSuperAdmin && selectedSchoolId
       ? `&school_id=${encodeURIComponent(selectedSchoolId)}`
@@ -136,6 +137,7 @@ export default function SchedulesPage() {
 
   const yearsQuery = useQuery({
     queryKey: ["sched-academic-years", selectedSchoolId],
+    enabled: !isTokenSession,
     queryFn: async () =>
       (await api.get<ListResponse<AcademicYearItem>>(`/academic-years?offset=0&limit=100${schoolQuery}`)).data
         .data ?? [],
@@ -143,6 +145,7 @@ export default function SchedulesPage() {
 
   const semestersQuery = useQuery({
     queryKey: ["sched-semesters", selectedSchoolId],
+    enabled: !isTokenSession,
     queryFn: async () =>
       (await api.get<ListResponse<SemesterItem>>(`/semesters?offset=0&limit=100${schoolQuery}`)).data
         .data ?? [],
@@ -176,6 +179,7 @@ export default function SchedulesPage() {
 
   const classesQuery = useQuery({
     queryKey: ["sched-classes", selectedSchoolId],
+    enabled: !isTokenSession,
     queryFn: async () =>
       (await api.get<ListResponse<ClassItem>>(`/classes?offset=0&limit=300${schoolQuery}`)).data
         .data ?? [],
@@ -469,58 +473,66 @@ export default function SchedulesPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
         <div
           className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
-            hideTeacherFilter ? "lg:grid-cols-4" : "lg:grid-cols-5"
+            isTokenSession
+              ? "lg:grid-cols-1 max-w-xs"
+              : hideTeacherFilter
+                ? "lg:grid-cols-4"
+                : "lg:grid-cols-5"
           }`}
         >
-          <label className="grid gap-1 text-xs font-semibold text-slate-600">
-            Tahun Ajaran
-            <select
-              value={effectiveYearId}
-              onChange={(e) => {
-                setSelectedYearId(e.target.value);
-                setSelectedSemesterId("");
-              }}
-              className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
-            >
-              {(yearsQuery.data ?? []).map((y) => (
-                <option key={getEntityId(y)} value={String(getEntityId(y))}>
-                  {y.year}
-                  {y.is_active ? " (Aktif)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!isTokenSession && (
+            <>
+              <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                Tahun Ajaran
+                <select
+                  value={effectiveYearId}
+                  onChange={(e) => {
+                    setSelectedYearId(e.target.value);
+                    setSelectedSemesterId("");
+                  }}
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
+                >
+                  {(yearsQuery.data ?? []).map((y) => (
+                    <option key={getEntityId(y)} value={String(getEntityId(y))}>
+                      {y.year}
+                      {y.is_active ? " (Aktif)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-          <label className="grid gap-1 text-xs font-semibold text-slate-600">
-            Semester
-            <select
-              value={effectiveSemesterId}
-              onChange={(e) => setSelectedSemesterId(e.target.value)}
-              className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
-            >
-              {semestersForYear.map((s) => (
-                <option key={getEntityId(s)} value={String(getEntityId(s))}>
-                  Semester {s.order_no} ({s.name})
-                </option>
-              ))}
-            </select>
-          </label>
+              <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                Semester
+                <select
+                  value={effectiveSemesterId}
+                  onChange={(e) => setSelectedSemesterId(e.target.value)}
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
+                >
+                  {semestersForYear.map((s) => (
+                    <option key={getEntityId(s)} value={String(getEntityId(s))}>
+                      Semester {s.order_no} ({s.name})
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-          <label className="grid gap-1 text-xs font-semibold text-slate-600">
-            Rombel / Kelas
-            <select
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
-            >
-              <option value="">Semua Rombel</option>
-              {(classesQuery.data ?? []).map((c) => (
-                <option key={getEntityId(c)} value={String(getEntityId(c))}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                Rombel / Kelas
+                <select
+                  value={classFilter}
+                  onChange={(e) => setClassFilter(e.target.value)}
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
+                >
+                  <option value="">Semua Rombel</option>
+                  {(classesQuery.data ?? []).map((c) => (
+                    <option key={getEntityId(c)} value={String(getEntityId(c))}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
 
           {!hideTeacherFilter && (
             <label className="grid gap-1 text-xs font-semibold text-slate-600">

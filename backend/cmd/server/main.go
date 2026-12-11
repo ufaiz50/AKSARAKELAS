@@ -6,6 +6,7 @@ import (
 	"golang-rest-api-template/pkg/api"
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/database"
+	"golang-rest-api-template/pkg/storage"
 	"log"
 	"net/http"
 	"os"
@@ -104,6 +105,11 @@ func main() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	auth.MustEnsureJwtKey()
+	if gin.Mode() == gin.ReleaseMode || strings.EqualFold(strings.TrimSpace(os.Getenv("ENV")), "production") {
+		storage.MustNewFromEnv(ctx)
+	} else if _, err := storage.ValidateFromEnv(ctx); err != nil {
+		log.Printf("Warning: storage readiness check failed (%s): %v", storage.ActiveDriverName(), err)
+	}
 
 	r := api.NewRouter(logger, dbWrapper, &ctx)
 

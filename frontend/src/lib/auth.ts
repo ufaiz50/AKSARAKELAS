@@ -116,6 +116,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   super_admin: ["*"],
   admin: [
     "/dashboard",
+    "/kelas",
     "/students",
     "/classes",
     "/teaching-assignments",
@@ -136,6 +137,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   ],
   kepsek: [
     "/dashboard",
+    "/kelas",
     "/students",
     "/classes",
     "/teaching-assignments",
@@ -146,6 +148,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   ],
   wali_kelas: [
     "/dashboard",
+    "/kelas",
     "/students",
     "/teaching-assignments",
     "/schedules",
@@ -155,6 +158,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   ],
   guru_mapel: [
     "/dashboard",
+    "/kelas",
     "/students",
     "/teaching-assignments",
     "/schedules",
@@ -162,8 +166,8 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
     "/reports",
     "/profile",
   ],
-  siswa: ["/dashboard", "/schedules", "/reports", "/profile"],
-  orang_tua: ["/dashboard", "/schedules", "/parent-links", "/reports", "/profile"],
+  siswa: ["/dashboard", "/kelas", "/schedules", "/reports", "/profile"],
+  orang_tua: ["/dashboard", "/kelas", "/schedules", "/parent-links", "/reports", "/profile"],
 };
 
 export function canAccessPath(role: string | null | undefined, pathname: string): boolean {
@@ -182,11 +186,30 @@ export type AuthClaims = {
   exp?: number;
   iss?: string;
   impersonated_by?: string;
+  student_id?: string;
+  session_id?: string;
+  token_scope?: string;
+};
+
+export type StoredStudentSession = {
+  studentId: string;
+  studentName: string;
+  nis?: string;
+  nisn?: string;
+  classId: string;
+  className?: string;
+  sessionId: string;
+  sessionTitle: string;
+  sessionType: string;
+  teachingAssignmentId?: string | null;
+  expiresAt: string;
+  isTokenSession: true;
 };
 
 export const IMPERSONATOR_TOKEN_KEY = "eraport_impersonator_token";
 export const ACTIVE_SCHOOL_STORAGE_KEY = "e_raport_active_school_id";
 export const REMEMBER_ME_KEY = "eraport_remember_me";
+export const STUDENT_SESSION_STORAGE_KEY = "aksarakelas_student_session";
 
 function decodePayload(token: string): AuthClaims | null {
   try {
@@ -257,10 +280,58 @@ export const auth = {
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REMEMBER_ME_KEY);
     sessionStorage.removeItem(IMPERSONATOR_TOKEN_KEY);
+    sessionStorage.removeItem(STUDENT_SESSION_STORAGE_KEY);
     localStorage.removeItem(ACTIVE_SCHOOL_STORAGE_KEY);
   },
   clearToken() {
     this.clear();
+  },
+  setStudentSession(meta: StoredStudentSession | null) {
+    if (typeof window === "undefined") return;
+    try {
+      if (!meta) {
+        sessionStorage.removeItem(STUDENT_SESSION_STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(STUDENT_SESSION_STORAGE_KEY, JSON.stringify(meta));
+      }
+    } catch {
+      // storage unavailable
+    }
+  },
+  getStudentSession(): StoredStudentSession | null {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = sessionStorage.getItem(STUDENT_SESSION_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<StoredStudentSession>;
+      if (!parsed || !parsed.sessionId || !parsed.studentId) return null;
+      return {
+        studentId: parsed.studentId,
+        studentName: parsed.studentName || "Siswa",
+        nis: parsed.nis,
+        nisn: parsed.nisn,
+        classId: parsed.classId || "",
+        className: parsed.className,
+        sessionId: parsed.sessionId,
+        sessionTitle: parsed.sessionTitle || "Sesi Belajar",
+        sessionType: parsed.sessionType || "lms_class",
+        teachingAssignmentId: parsed.teachingAssignmentId ?? null,
+        expiresAt: parsed.expiresAt || "",
+        isTokenSession: true,
+      };
+    } catch {
+      return null;
+    }
+  },
+  isTokenSession(): boolean {
+    const claims = this.getClaims();
+    if (claims?.token_scope && claims.token_scope.trim().length > 0) {
+      return true;
+    }
+    return Boolean(this.getStudentSession()?.isTokenSession);
+  },
+  getStudentId(): string | null {
+    return this.getClaims()?.student_id ?? this.getStudentSession()?.studentId ?? null;
   },
   startImpersonation(targetToken: string) {
     if (typeof window === "undefined") return;

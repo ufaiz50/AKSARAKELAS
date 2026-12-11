@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Full-bleed deep academic indigo-to-emerald canvas (no rounded corners; Google Play applies adaptive mask) -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1930" />
+      <stop offset="50%" stop-color="#0C3246" />
+      <stop offset="100%" stop-color="#065F46" />
+    </linearGradient>
+
+    <!-- Subtle top-right architectural sheen -->
+    <radialGradient id="topGlow" cx="396" cy="108" r="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#0D9488" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#0B1930" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Crisp ivory-white for primary geometric "A" / pen nib legs -->
+    <linearGradient id="nibWhite" x1="256" y1="108" x2="256" y2="342" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E6F7F0" />
+    </linearGradient>
+
+    <!-- Warm amber-gold precision diamond jewel (nib breather + letter "A" crossbar) -->
+    <linearGradient id="goldAccent" x1="256" y1="244" x2="256" y2="314" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="42%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+
+    <!-- Soft emerald-mint open book wings -->
+    <linearGradient id="bookLeft" x1="122" y1="336" x2="248" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <linearGradient id="bookRight" x1="390" y1="336" x2="264" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D1FAE5" />
+      <stop offset="100%" stop-color="#6EE7B7" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed square background -->
+  <rect width="512" height="512" fill="url(#bgGrad)" />
+  <rect width="512" height="512" fill="url(#topGlow)" />
+
+  <!-- Subtle Swiss architectural compass rings -->
+  <circle cx="256" cy="256" r="204" stroke="#FFFFFF" stroke-opacity="0.045" stroke-width="1.5" />
+  <circle cx="256" cy="256" r="158" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+
+  <!-- EMBLEM: Strictly centered inside Google Play 66% adaptive safe circle (r <= 168px) -->
+  <g>
+    <!-- Left leg of Geometric "A" / Fountain Pen Nib (clean vertical nib slit 12px wide) -->
+    <path
+      d="M 250 108 L 136 314 C 133 319 136 325 141 326.5 L 185 339 C 190 340.5 195 338 197.5 333 L 250 202 Z"
+      fill="url(#nibWhite)"
+    />
+
+    <!-- Right leg of Geometric "A" / Fountain Pen Nib (exact mirror across x=256) -->
+    <path
+      d="M 262 108 L 376 314 C 379 319 376 325 371 326.5 L 327 339 C 322 340.5 317 338 314.5 333 L 262 202 Z"
+      fill="url(#nibWhite)"
+      fill-opacity="0.96"
+    />
+
+    <!-- Warm Amber-Gold Precision Diamond (Nib Breather Aperture + Letter "A" Crossbar Jewel) -->
+    <path
+      d="M 256 244 L 281 279 L 256 314 L 231 279 Z"
+      fill="url(#goldAccent)"
+    />
+    <!-- Crisp upper-right specular facet -->
+    <path
+      d="M 256 244 L 281 279 L 256 279 Z"
+      fill="#FEF3C7"
+      fill-opacity="0.45"
+    />
+
+    <!-- Open Academic Book: Left Folio Wing (strictly parallel 20px below "A" foot bevel) -->
+    <path
+      d="M 122 342 C 122 337.5 126.5 334.5 131 335.8 L 244 368.5 C 247.5 369.5 250 372.8 250 376.5 L 250 396 C 250 400.2 246 403.2 242 402 L 128 369.2 C 124.5 368.2 122 365 122 361.2 Z"
+      fill="url(#bookLeft)"
+    />
+
+    <!-- Open Academic Book: Right Folio Wing (exact mirror across x=256) -->
+    <path
+      d="M 390 342 C 390 337.5 385.5 334.5 381 335.8 L 268 368.5 C 264.5 369.5 262 372.8 262 376.5 L 262 396 C 262 400.2 266 403.2 270 402 L 384 369.2 C 387.5 368.2 390 365 390 361.2 Z"
+      fill="url(#bookRight)"
+    />
+  </g>
+</svg>

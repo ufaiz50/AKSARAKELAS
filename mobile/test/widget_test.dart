@@ -18,6 +18,8 @@ import 'package:aksarakelas_mobile/core/workspace_controller.dart';
 import 'package:aksarakelas_mobile/screens/admin_menus_screen.dart';
 import 'package:aksarakelas_mobile/screens/dashboard_tab.dart';
 import 'package:aksarakelas_mobile/screens/home_shell.dart';
+import 'package:aksarakelas_mobile/screens/lms_classroom_detail_screen.dart';
+import 'package:aksarakelas_mobile/screens/lms_classrooms_screen.dart';
 import 'package:aksarakelas_mobile/screens/login_screen.dart';
 import 'package:aksarakelas_mobile/screens/profile_teachers_tab.dart';
 import 'package:aksarakelas_mobile/screens/report_preview_screen.dart';
@@ -3081,6 +3083,656 @@ void main() {
       expect(session.isSubscriptionExpired, isFalse);
       expect(session.isSubscriptionGrace, isFalse);
       expect(session.subscriptionExpiresAt, isNull);
+    });
+  });
+
+  group('Fase 2: Student Token Auth, 401 Expiry & LMS Classrooms', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+    });
+
+    test('redeemStudentToken authenticates without /me and 401 NEVER calls /refresh',
+        () async {
+      final storage = _FakeTokenStorage();
+      final calledPaths = <String>[];
+
+      // Minimal unsigned JWT carrying token_scope & student_id claims for decoding
+      final payloadJson = jsonEncode({
+        'role': 'siswa',
+        'student_id': 'stu-99',
+        'session_id': 'sess-99',
+        'token_scope': 'lms_class',
+        'school_id': 'sch-1',
+        'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+      });
+      final fakeJwt =
+          'eyJhbGciOiJIUzI1NiJ9.${base64Url.encode(utf8.encode(payloadJson)).replaceAll('=', '')}.sig';
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          calledPaths.add('${req.method} ${req.url.path}');
+          if (req.url.path.endsWith('/student-tokens/redeem')) {
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            expect(body['token'], 'ABCDE-23456');
+            return http.Response(
+              jsonEncode({
+                'token': fakeJwt,
+                'access_token': fakeJwt,
+                'expires_in': 3600,
+                'expires_at': '2026-12-10T12:00:00Z',
+                'student': {
+                  'id': 'stu-99',
+                  'nama': 'Budi Pratama',
+                  'nis': '2026001',
+                  'class_id': 'cls-7a',
+                },
+                'session': {
+                  'id': 'sess-99',
+                  'title': 'Sesi Matematika VII-A',
+                  'session_type': 'lms_class',
+                  'class_id': 'cls-7a',
+                  'teaching_assignment_id': 'ta-math-7a',
+                  'expires_at': '2026-12-10T12:00:00Z',
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms')) {
+            return http.Response(jsonEncode({'error': 'token_revoked'}), 401);
+          }
+          if (req.url.path.endsWith('/refresh')) {
+            fail('Token-session 401 MUST NOT call /refresh');
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      final meta = await client.redeemStudentToken('abcde23456');
+      expect(meta.studentName, 'Budi Pratama');
+      expect(meta.teachingAssignmentId, 'ta-math-7a');
+      expect(client.status, AuthStatus.loggedIn);
+      expect(client.isTokenSession, isTrue);
+      expect(client.isSiswa, isTrue);
+      expect(client.refreshTokenForTest, isNull);
+      expect(calledPaths, ['POST /api/v1/student-tokens/redeem']);
+
+      // Subsequent 401 on LMS endpoint clears session immediately without calling /refresh
+      await expectLater(
+        client.getLmsClassrooms(),
+        throwsA(isA<ApiException>().having((e) => e.isUnauthorized, '401', isTrue)),
+      );
+      expect(client.status, AuthStatus.loggedOut);
+      expect(client.isTokenSession, isFalse);
+      expect(client.lastExpiredWasTokenSession, isTrue);
+      expect(calledPaths.any((p) => p.contains('/refresh')), isFalse);
+    });
+
+    testWidgets('LoginScreen toggles to Token Siswa mode and auto-formats XXXXX-XXXXX',
+        (WidgetTester tester) async {
+      AppVersion.resetForTest(
+        loader: () async =>
+            const AppVersionInfo(version: '1.0.26', buildNumber: '26'),
+      );
+      addTearDown(AppVersion.resetForTest);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LoginScreen(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Akun Staf / Wali'), findsOneWidget);
+      expect(find.text('Token Siswa'), findsOneWidget);
+
+      await tester.tap(find.text('Token Siswa'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Masuk Siswa dengan Token'), findsOneWidget);
+      final tokenField = find.byKey(const Key('student-token-field'));
+      expect(tokenField, findsOneWidget);
+
+      await tester.enterText(tokenField, 'ab234cd567');
+      await tester.pump();
+      expect(find.text('AB234-CD567'), findsOneWidget);
+      expect(find.text('10/10 karakter'), findsOneWidget);
+    });
+
+    testWidgets('LmsClassroomsTab renders classrooms list with tabular counts and search filter',
+        (WidgetTester tester) async {
+      final sampleClassrooms = <JsonMap>[
+        {
+          'id': 'ta-1',
+          'class_id': 'cls-7a',
+          'class_name': 'VII-A',
+          'subject_title': 'Matematika',
+          'teacher_name': 'Ibu Sari',
+          'module_count': 4,
+          'material_count': 12,
+          'assignment_count': 3,
+        },
+        {
+          'id': 'ta-2',
+          'class_id': 'cls-7b',
+          'class_name': 'VII-B',
+          'subject_title': 'Ilmu Pengetahuan Alam',
+          'teacher_name': 'Pak Budi',
+          'module_count': 2,
+          'material_count': 5,
+          'assignment_count': 1,
+        },
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LmsClassroomsTab(initialClassrooms: sampleClassrooms),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Matematika'), findsOneWidget);
+      expect(find.text('Ilmu Pengetahuan Alam'), findsOneWidget);
+      expect(find.text('4 Modul'), findsOneWidget);
+      expect(find.text('12 Materi'), findsOneWidget);
+      expect(find.text('3 Tugas'), findsOneWidget);
+
+      // Search filters cleanly
+      await tester.enterText(find.byType(TextField), 'Matematika');
+      await tester.pump();
+      expect(find.text('Ibu Sari'), findsOneWidget);
+      expect(find.text('Ilmu Pengetahuan Alam'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Stage 3 QA & Security Fixes (D-04, D-08, D-09, D-10, D-11, F2-SEC-01)', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      appSession.reset();
+    });
+
+    test('D-08: formatSessionDateIso menormalkan ISO timestamp ke YYYY-MM-DD', () {
+      expect(formatSessionDateIso('2026-12-10T00:00:00Z'), '2026-12-10');
+      expect(formatSessionDateIso('2026-12-10 07:30:00'), '2026-12-10');
+      expect(formatSessionDateIso('2026-12-10'), '2026-12-10');
+      expect(formatSessionDateIso(''), '-');
+    });
+
+    testWidgets(
+        'D-04, D-08, D-09: Siswa melihat lampiran terautentikasi di Stream & Materi, status Sudah Selesai terhidrasi, dan tanggal presensi bersih',
+        (WidgetTester tester) async {
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': 'at-siswa',
+        'eraport_refresh_token': 'rt-siswa',
+      });
+      final mediaRequests = <String>[];
+      String? capturedMediaAuth;
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          if (req.url.path.endsWith('/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'u-siswa',
+                  'username': 'budi.siswa',
+                  'nama_lengkap': 'Budi Pratama',
+                  'role': 'siswa',
+                  'school_id': 'sch-1',
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms/ta-1')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'classroom': {
+                    'id': 'ta-1',
+                    'school_id': 'sch-1',
+                    'academic_year_id': 'ay-1',
+                    'semester_id': 'sem-1',
+                    'class_id': 'cls-7a',
+                    'class_name': 'VII-A',
+                    'subject_title': 'Matematika',
+                  },
+                  'modules': [
+                    {'id': 'mod-1', 'title': 'Bab 1 Aljabar'},
+                  ],
+                  'materials': [
+                    {
+                      'id': 'mat-1',
+                      'module_id': 'mod-1',
+                      'title': 'Ringkasan Persamaan Linear',
+                      'content_type': 'file',
+                      'body_html': '<p>Pelajari lampiran PDF berikut.</p>',
+                      'media_object_id': 'media-mat-1',
+                    },
+                  ],
+                  'announcements': [
+                    {
+                      'id': 'ann-1',
+                      'title': 'Jadwal Ulangan',
+                      'body_html': '<p>Bawa penggaris.</p>',
+                      'is_pinned': true,
+                      'media_object_id': 'media-ann-1',
+                      'created_at': '2026-12-10T08:00:00Z',
+                    },
+                  ],
+                  'completed_material_ids': ['mat-1'],
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms/ta-1/assignments')) {
+            return http.Response(jsonEncode({'data': <dynamic>[]}), 200);
+          }
+          if (req.url.path.endsWith('/lms/attendance/sessions')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'att-1',
+                    'teaching_assignment_id': 'ta-1',
+                    'scope': 'subject_session',
+                    'session_date': '2026-12-10T00:00:00Z',
+                    'meeting_no': 1,
+                    'topic': 'Pertemuan Perdana',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.contains('/media/media-ann-1/stream')) {
+            mediaRequests.add(req.url.path);
+            capturedMediaAuth = req.headers['Authorization'];
+            return http.Response.bytes(
+              _kTestPngBytes,
+              200,
+              headers: {'content-type': 'image/png'},
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      await client.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LmsClassroomDetailScreen(
+            taId: 'ta-1',
+            subjectTitle: 'Matematika',
+            className: 'VII-A',
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Stream tab: announcement shows 48dp authenticated attachment button
+      final annBtn = find.widgetWithText(OutlinedButton, 'Lihat / Unduh Lampiran');
+      expect(annBtn, findsOneWidget);
+      expect(tester.getSize(annBtn).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(annBtn);
+      await tester.pumpAndSettle();
+      expect(mediaRequests, ['/api/v1/media/media-ann-1/stream']);
+      expect(capturedMediaAuth, 'Bearer at-siswa');
+      expect(find.byType(Image), findsOneWidget);
+
+      // Close media viewer bottom sheet
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pumpAndSettle();
+
+      // 2. Materials tab: D-04 attachment button + D-09 hydrated "Sudah Selesai"
+      await tester.tap(find.text('Materi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ringkasan Persamaan Linear'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Lihat / Unduh Lampiran'), findsOneWidget);
+      expect(find.text('Sudah Selesai'), findsOneWidget);
+      expect(find.text('Tandai Selesai'), findsNothing);
+
+      // 3. Attendance tab: D-08 formatted YYYY-MM-DD (no T00:00:00Z)
+      await tester.tap(find.text('Presensi'));
+      await tester.pumpAndSettle();
+      expect(find.text('2026-12-10'), findsOneWidget);
+      expect(find.textContaining('T00:00:00Z'), findsNothing);
+    });
+
+    testWidgets(
+        'D-10: Orang Tua melihat tombol Lihat Detail baca-saja pada kartu Tugas tanpa form kumpul',
+        (WidgetTester tester) async {
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': 'at-parent',
+        'eraport_refresh_token': 'rt-parent',
+      });
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          if (req.url.path.endsWith('/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'u-parent',
+                  'username': 'ortu.budi',
+                  'nama_lengkap': 'Ibu Budi',
+                  'role': 'orang_tua',
+                  'school_id': 'sch-1',
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms/ta-1')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'classroom': {
+                    'id': 'ta-1',
+                    'school_id': 'sch-1',
+                    'academic_year_id': 'ay-1',
+                    'semester_id': 'sem-1',
+                    'class_id': 'cls-7a',
+                    'class_name': 'VII-A',
+                    'subject_title': 'IPA',
+                  },
+                  'modules': <dynamic>[],
+                  'materials': <dynamic>[],
+                  'announcements': <dynamic>[],
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms/ta-1/assignments')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'asgn-1',
+                    'title': 'Laporan Pengamatan Fotosintesis',
+                    'instructions_html': '<p>Amati daun selama 3 hari.</p>',
+                    'max_score': 100,
+                    'status': 'published',
+                    'rubric_json': jsonEncode([
+                      {'criterion': 'Ketepatan Data', 'max_points': 60},
+                      {'criterion': 'Kerapian Laporan', 'max_points': 40},
+                    ]),
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/assignments/asgn-1')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'asgn-1',
+                  'title': 'Laporan Pengamatan Fotosintesis',
+                  'instructions_html': '<p>Amati daun selama 3 hari.</p>',
+                  'max_score': 100,
+                  'status': 'published',
+                  'rubric_json': jsonEncode([
+                    {'criterion': 'Ketepatan Data', 'max_points': 60},
+                    {'criterion': 'Kerapian Laporan', 'max_points': 40},
+                  ]),
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/attendance/sessions')) {
+            return http.Response(jsonEncode({'data': <dynamic>[]}), 200);
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      await client.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LmsClassroomDetailScreen(
+            taId: 'ta-1',
+            subjectTitle: 'IPA',
+            className: 'VII-A',
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tugas'));
+      await tester.pumpAndSettle();
+
+      final detailBtn = find.widgetWithText(OutlinedButton, 'Lihat Detail');
+      expect(detailBtn, findsOneWidget);
+      expect(tester.getSize(detailBtn).height, greaterThanOrEqualTo(48));
+      expect(find.text('Buka & Kumpulkan Tugas'), findsNothing);
+      expect(find.text('Periksa & Nilai Kiriman'), findsNothing);
+
+      await tester.tap(detailBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Amati daun selama 3 hari.'), findsOneWidget);
+      expect(find.text('Ketepatan Data'), findsOneWidget);
+      expect(find.text('Kumpulkan Tugas'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets(
+        'D-04 & D-11: Guru melihat lampiran siswa di dialog Nilai dan Super Admin menyertakan school_id saat memuat roster presensi',
+        (WidgetTester tester) async {
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': 'at-sa',
+        'eraport_refresh_token': 'rt-sa',
+      });
+      Uri? capturedStudentsUri;
+      String? capturedAttachmentPath;
+      appSession.selectedSchoolId = 'sch-target-99';
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          if (req.url.path.endsWith('/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'u-sa',
+                  'username': 'superadmin',
+                  'nama_lengkap': 'Super Admin',
+                  'role': 'super_admin',
+                  'school_id': '',
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms/ta-sa')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'classroom': {
+                    'id': 'ta-sa',
+                    'school_id': 'sch-target-99',
+                    'academic_year_id': 'ay-1',
+                    'semester_id': 'sem-1',
+                    'class_id': 'cls-8a',
+                    'class_name': 'VIII-A',
+                    'subject_title': 'Bahasa Indonesia',
+                  },
+                  'modules': <dynamic>[],
+                  'materials': <dynamic>[],
+                  'announcements': <dynamic>[],
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/classrooms/ta-sa/assignments')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'asgn-sa-1',
+                    'title': 'Esai Cerpen',
+                    'max_score': 100,
+                    'status': 'published',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/assignments/asgn-sa-1/submissions')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'student_id': 'stu-1',
+                    'student_name': 'Siti Aminah',
+                    'status': 'submitted',
+                    'submission': {
+                      'id': 'sub-1',
+                      'text_answer': '<p>Terlampir foto tugas saya.</p>',
+                      'status': 'submitted',
+                    },
+                    'attachments': [
+                      {
+                        'id': 'att-link-1',
+                        'media_object_id': 'media-hw-1',
+                        'original_name': 'cerpen_siti.png',
+                        'mime_type': 'image/png',
+                        'size_bytes': 204800,
+                      },
+                    ],
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.contains('/media/media-hw-1/stream')) {
+            capturedAttachmentPath = req.url.path;
+            return http.Response.bytes(
+              _kTestPngBytes,
+              200,
+              headers: {'content-type': 'image/png'},
+            );
+          }
+          if (req.url.path.endsWith('/lms/attendance/sessions')) {
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': 'att-sa-1',
+                    'teaching_assignment_id': 'ta-sa',
+                    'scope': 'subject_session',
+                    'session_date': '2026-12-10T00:00:00Z',
+                    'meeting_no': 1,
+                    'topic': 'Sesi Evaluasi',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/lms/attendance/sessions/att-sa-1')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'session': {
+                    'id': 'att-sa-1',
+                    'session_date': '2026-12-10T00:00:00Z',
+                    'topic': 'Sesi Evaluasi',
+                  },
+                  'records': <dynamic>[],
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/students')) {
+            capturedStudentsUri = req.url;
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {'id': 'stu-1', 'nama': 'Siti Aminah'},
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      await client.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LmsClassroomDetailScreen(
+            taId: 'ta-sa',
+            subjectTitle: 'Bahasa Indonesia',
+            className: 'VIII-A',
+            client: client,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. D-04 Teacher grading sheet shows student attachments & authenticated preview
+      await tester.tap(find.text('Tugas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Periksa & Nilai Kiriman'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 Lampiran'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Nilai'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Lampiran Siswa (1)'), findsOneWidget);
+      expect(find.text('cerpen_siti.png'), findsOneWidget);
+      expect(find.text('PNG · 200.0 KB'), findsOneWidget);
+
+      final viewAttBtn = find.widgetWithText(OutlinedButton, 'Lihat');
+      expect(viewAttBtn, findsOneWidget);
+      expect(tester.getSize(viewAttBtn).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(viewAttBtn);
+      await tester.pumpAndSettle();
+      expect(capturedAttachmentPath, '/api/v1/media/media-hw-1/stream');
+      expect(find.byType(Image), findsOneWidget);
+
+      // Dismiss media viewer, grading dialog, and grading sheet
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pumpAndSettle();
+
+      // 2. D-11 Super admin attendance roster includes school_id query param
+      await tester.tap(find.text('Presensi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2026-12-10'));
+      await tester.pumpAndSettle();
+
+      expect(capturedStudentsUri, isNotNull);
+      expect(capturedStudentsUri!.queryParameters['class_id'], 'cls-8a');
+      expect(capturedStudentsUri!.queryParameters['school_id'], 'sch-target-99');
+      expect(find.text('Presensi · 2026-12-10'), findsOneWidget);
     });
   });
 }

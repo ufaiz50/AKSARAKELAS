@@ -54,6 +54,22 @@ func PerformanceIndexStatements() []string {
 		`CREATE INDEX IF NOT EXISTS idx_class_schedules_teacher_day ON class_schedules (school_id, academic_year_id, semester_id, teacher_id, day_of_week);`,
 		`CREATE INDEX IF NOT EXISTS idx_media_objects_school_owner ON media_objects (school_id, owner_entity_type, owner_entity_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_media_objects_school_scope ON media_objects (school_id, scope);`,
+		`CREATE INDEX IF NOT EXISTS idx_sas_school_class_status ON student_access_sessions (school_id, class_id, status);`,
+		`CREATE INDEX IF NOT EXISTS idx_sas_school_ta ON student_access_sessions (school_id, teaching_assignment_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_sst_school_session ON student_session_tokens (school_id, session_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_sst_school_student ON student_session_tokens (school_id, student_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_modules_school_ta_sort ON lms_modules (school_id, teaching_assignment_id, sort_order);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_materials_school_ta_status ON lms_materials (school_id, teaching_assignment_id, status, sort_order);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_materials_school_module ON lms_materials (school_id, module_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_material_progress_school_student ON lms_material_progress (school_id, student_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_announcements_school_ta ON lms_announcements (school_id, teaching_assignment_id, is_pinned DESC, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_assignments_school_ta_status ON lms_assignments (school_id, teaching_assignment_id, status, due_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_submissions_school_assignment ON lms_assignment_submissions (school_id, assignment_id, status);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_submissions_school_student ON lms_assignment_submissions (school_id, student_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_submission_attachments_school_sub ON lms_submission_attachments (school_id, submission_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_att_sessions_school_class_date ON lms_attendance_sessions (school_id, class_id, scope, session_date);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_att_sessions_school_ta_date ON lms_attendance_sessions (school_id, teaching_assignment_id, session_date);`,
+		`CREATE INDEX IF NOT EXISTS idx_lms_att_records_school_student ON lms_attendance_records (school_id, student_id);`,
 	}
 }
 
@@ -89,7 +105,7 @@ func PreMigrateSubscriptionInvoiceIndexSQL() string {
 // indexes (WHERE deleted_at IS NULL).
 func SoftDeletePartialIndexStatements() []string {
 	return []string{
-		`DO $$ DECLARE tbl text; tables text[] := ARRAY['schools','users','academic_years','semesters','classes','students','books','assessment_types','structure_types','report_categories','report_watermarks','assessment_groups','curriculum_templates','curriculum_template_nodes','subscription_plans','student_enrollments','assessment_group_subjects','book_narrative_mappings','grades','attendances','report_notes','development_narratives','student_evidences','student_health_examinations','parent_reflections','curriculum_applications','parent_student_links','teaching_assignments','class_schedules','media_objects']; BEGIN FOREACH tbl IN ARRAY tables LOOP IF to_regclass(tbl) IS NOT NULL THEN EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS deleted_at timestamptz', tbl); EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (deleted_at)', 'idx_' || tbl || '_deleted_at', tbl); END IF; END LOOP; END $$;`,
+		`DO $$ DECLARE tbl text; tables text[] := ARRAY['schools','users','academic_years','semesters','classes','students','books','assessment_types','structure_types','report_categories','report_watermarks','assessment_groups','curriculum_templates','curriculum_template_nodes','subscription_plans','student_enrollments','assessment_group_subjects','book_narrative_mappings','grades','attendances','report_notes','development_narratives','student_evidences','student_health_examinations','parent_reflections','curriculum_applications','parent_student_links','teaching_assignments','class_schedules','media_objects','student_access_sessions','lms_modules','lms_materials','lms_announcements','lms_assignments','lms_assignment_submissions','lms_attendance_sessions']; BEGIN FOREACH tbl IN ARRAY tables LOOP IF to_regclass(tbl) IS NOT NULL THEN EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS deleted_at timestamptz', tbl); EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (deleted_at)', 'idx_' || tbl || '_deleted_at', tbl); END IF; END LOOP; END $$;`,
 		PreMigrateSubscriptionPlanSoftDeleteSQL(),
 		`DO $$ DECLARE con_name text; idx_name text; BEGIN IF to_regclass('schools') IS NOT NULL THEN FOR con_name IN SELECT c.conname FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid WHERE t.relname = 'schools' AND c.contype = 'u' LOOP EXECUTE format('ALTER TABLE schools DROP CONSTRAINT IF EXISTS %I', con_name); END LOOP; FOR idx_name IN SELECT ci.relname FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_class ci ON ci.oid = i.indexrelid WHERE t.relname = 'schools' AND i.indisunique AND NOT i.indisprimary AND i.indpred IS NULL LOOP EXECUTE format('DROP INDEX IF EXISTS %I', idx_name); END LOOP; CREATE UNIQUE INDEX IF NOT EXISTS idx_schools_name ON schools (name) WHERE deleted_at IS NULL; CREATE UNIQUE INDEX IF NOT EXISTS idx_schools_code ON schools (code) WHERE deleted_at IS NULL; END IF; END $$;`,
 		`DO $$ DECLARE con_name text; idx_name text; BEGIN IF to_regclass('users') IS NOT NULL THEN FOR con_name IN SELECT c.conname FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid WHERE t.relname = 'users' AND c.contype = 'u' LOOP EXECUTE format('ALTER TABLE users DROP CONSTRAINT IF EXISTS %I', con_name); END LOOP; FOR idx_name IN SELECT ci.relname FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_class ci ON ci.oid = i.indexrelid WHERE t.relname = 'users' AND i.indisunique AND NOT i.indisprimary AND (i.indpred IS NULL OR ci.relname = 'idx_username_school' OR (ci.relname = 'uq_users_username_global' AND LOWER(pg_get_indexdef(i.indexrelid)) NOT LIKE '%lower(%')) LOOP EXECUTE format('DROP INDEX IF EXISTS %I', idx_name); END LOOP; WITH ranked AS (SELECT id, username, ROW_NUMBER() OVER (PARTITION BY LOWER(username) ORDER BY created_at ASC, id ASC) AS rn FROM users WHERE deleted_at IS NULL) UPDATE users u SET username = LEFT(u.username, 38) || '_' || r.rn::text || '_' || SUBSTR(REPLACE(u.id::text, '-', ''), 1, 4) FROM ranked r WHERE u.id = r.id AND r.rn > 1; CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_global ON users (LOWER(username)) WHERE deleted_at IS NULL; END IF; END $$;`,
@@ -111,6 +127,9 @@ func SoftDeletePartialIndexStatements() []string {
 		`DO $$ BEGIN IF to_regclass('parent_student_links') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_parent_student_link ON parent_student_links (school_id, parent_user_id, student_id) WHERE deleted_at IS NULL; END IF; END $$;`,
 		`DO $$ BEGIN IF to_regclass('teaching_assignments') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_teaching_assignment_slot ON teaching_assignments (school_id, academic_year_id, semester_id, class_id, subject_id) WHERE deleted_at IS NULL; END IF; END $$;`,
 		`DO $$ BEGIN IF to_regclass('media_objects') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_media_objects_key ON media_objects (object_key) WHERE deleted_at IS NULL; END IF; END $$;`,
+		`DO $$ BEGIN IF to_regclass('student_session_tokens') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_sst_active_per_student ON student_session_tokens (session_id, student_id) WHERE revoked_at IS NULL; END IF; END $$;`,
+		`DO $$ BEGIN IF to_regclass('lms_assignment_submissions') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_lms_assignment_submissions_student ON lms_assignment_submissions (assignment_id, student_id) WHERE deleted_at IS NULL; END IF; END $$;`,
+		`DO $$ BEGIN IF to_regclass('lms_attendance_sessions') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_lms_att_homeroom_daily ON lms_attendance_sessions (school_id, class_id, session_date) WHERE scope = 'homeroom_daily' AND deleted_at IS NULL; CREATE UNIQUE INDEX IF NOT EXISTS uq_lms_att_subject_session ON lms_attendance_sessions (school_id, teaching_assignment_id, session_date, meeting_no) WHERE scope = 'subject_session' AND deleted_at IS NULL; END IF; END $$;`,
 	}
 }
 
@@ -318,6 +337,32 @@ func NewDatabase() *gorm.DB {
 	database.AutoMigrate(&models.TeachingAssignment{})
 	database.AutoMigrate(&models.ClassSchedule{})
 	database.AutoMigrate(&models.MediaObject{})
+	database.AutoMigrate(&models.StudentAccessSession{})
+	database.AutoMigrate(&models.StudentSessionToken{})
+	database.AutoMigrate(&models.LMSModule{})
+	database.AutoMigrate(&models.LMSMaterial{})
+	database.AutoMigrate(&models.LMSMaterialProgress{})
+	database.AutoMigrate(&models.LMSAnnouncement{})
+	database.AutoMigrate(&models.LMSAssignment{})
+	database.AutoMigrate(&models.LMSAssignmentSubmission{})
+	database.AutoMigrate(&models.LMSSubmissionAttachment{})
+	database.AutoMigrate(&models.LMSAttendanceSession{})
+	database.AutoMigrate(&models.LMSAttendanceRecord{})
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_sas_session_type') THEN ALTER TABLE student_access_sessions ADD CONSTRAINT chk_sas_session_type CHECK (session_type IN ('lms_class','lms_assignment','cbt_exam')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_sas_status') THEN ALTER TABLE student_access_sessions ADD CONSTRAINT chk_sas_status CHECK (status IN ('active','closed','revoked')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_sas_time_range') THEN ALTER TABLE student_access_sessions ADD CONSTRAINT chk_sas_time_range CHECK (expires_at > starts_at); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_materials_content_type') THEN ALTER TABLE lms_materials ADD CONSTRAINT chk_lms_materials_content_type CHECK (content_type IN ('rich_text','file','link','video_embed')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_materials_status') THEN ALTER TABLE lms_materials ADD CONSTRAINT chk_lms_materials_status CHECK (status IN ('draft','scheduled','published','archived')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_materials_scheduled_publish_at') THEN ALTER TABLE lms_materials ADD CONSTRAINT chk_lms_materials_scheduled_publish_at CHECK (status <> 'scheduled' OR publish_at IS NOT NULL); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_material_progress_status') THEN ALTER TABLE lms_material_progress ADD CONSTRAINT chk_lms_material_progress_status CHECK (status IN ('viewed','completed')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_assignments_max_score') THEN ALTER TABLE lms_assignments ADD CONSTRAINT chk_lms_assignments_max_score CHECK (max_score > 0); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_assignments_status') THEN ALTER TABLE lms_assignments ADD CONSTRAINT chk_lms_assignments_status CHECK (status IN ('draft','published','closed')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_submissions_status') THEN ALTER TABLE lms_assignment_submissions ADD CONSTRAINT chk_lms_submissions_status CHECK (status IN ('draft','submitted','late','graded','revision_requested')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_submissions_score_non_neg') THEN ALTER TABLE lms_assignment_submissions ADD CONSTRAINT chk_lms_submissions_score_non_neg CHECK (score IS NULL OR score >= 0); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_att_sessions_scope') THEN ALTER TABLE lms_attendance_sessions ADD CONSTRAINT chk_lms_att_sessions_scope CHECK (scope IN ('homeroom_daily','subject_session')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_att_sessions_scope_ta') THEN ALTER TABLE lms_attendance_sessions ADD CONSTRAINT chk_lms_att_sessions_scope_ta CHECK ((scope = 'homeroom_daily' AND teaching_assignment_id IS NULL) OR (scope = 'subject_session' AND teaching_assignment_id IS NOT NULL)); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_att_sessions_meeting_no') THEN ALTER TABLE lms_attendance_sessions ADD CONSTRAINT chk_lms_att_sessions_meeting_no CHECK (meeting_no >= 1); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_lms_att_records_status') THEN ALTER TABLE lms_attendance_records ADD CONSTRAINT chk_lms_att_records_status CHECK (status IN ('hadir','sakit','izin','alfa')); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_schools_jenjang') THEN ALTER TABLE schools ADD CONSTRAINT chk_schools_jenjang CHECK (jenjang IS NULL OR jenjang IN ('SD','SMP','SMA')); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_classes_grade_level') THEN ALTER TABLE classes ADD CONSTRAINT chk_classes_grade_level CHECK (grade_level IS NULL OR (grade_level >= 1 AND grade_level <= 12)); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_classes_fase') THEN ALTER TABLE classes ADD CONSTRAINT chk_classes_fase CHECK (fase IS NULL OR fase IN ('A','B','C','D','E','F')); END IF; END $$;`)

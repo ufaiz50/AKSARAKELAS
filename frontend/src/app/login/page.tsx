@@ -10,6 +10,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   User,
   Info,
@@ -353,8 +354,33 @@ export default function LoginPage() {
               </button>
             </form>
 
+            {/* Student Session Token Entry */}
+            <div className="mt-6 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-white text-indigo-700">
+                    <KeyRound className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900">Siswa dengan Kartu Token Sesi?</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                      Masuk cepat ke Kelas Virtual menggunakan kode 10 karakter dari guru tanpa
+                      kata sandi.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <Link
+                href="/join"
+                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-indigo-300 bg-white px-4 py-2 text-sm font-semibold text-indigo-800 transition hover:bg-indigo-100/70"
+              >
+                <KeyRound className="size-4" />
+                Masuk Siswa dengan Token Sesi
+              </Link>
+            </div>
+
             {/* Divider */}
-            <div className="mt-8 flex items-center gap-3">
+            <div className="mt-6 flex items-center gap-3">
               <div className="h-px flex-1 bg-slate-100" />
               <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">
                 Informasi Akses
@@ -363,7 +389,7 @@ export default function LoginPage() {
             </div>
 
             {/* Help notice */}
-            <div className="mt-5 rounded-2xl border border-slate-100 bg-slate-50 p-4">
+            <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50 p-4">
               <div className="flex items-start gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 ring-1 ring-emerald-100">
                   <Info className="h-4 w-4 text-emerald-700 stroke-[2]" />
@@ -381,10 +407,10 @@ export default function LoginPage() {
             {/* Video showcase link */}
             <Link
               href="/promo"
-              className="group mt-5 flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-100 transition duration-150 hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="group mt-4 flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-100 transition duration-150 hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
-              🎬 Lihat Video Promosi Aksara Kelas
               <PlayCircle className="size-4 transition-transform duration-150 group-hover:scale-110" />
+              Lihat Video Promosi Aksara Kelas
             </Link>
 
             {/* Mobile: 3 value points */}

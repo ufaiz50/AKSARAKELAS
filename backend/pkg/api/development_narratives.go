@@ -689,12 +689,16 @@ func (r *developmentNarrativeRepository) Generate(c *gin.Context) {
 		status := models.NarrativeStatusGenerated
 		if (strings.TrimSpace(text) == "" || text == fallbackNarrativeText) && input.UseAI && r.Copilot != nil {
 			if aiText, usedAI := r.Copilot.GenerateNarrative(c.Request.Context(), ai.NarrativeRequest{
-				StudentName:  stName,
-				Element:      root.Title,
-				Achieved:     achieved,
-				Developing:   developing,
-				TeacherNotes: input.TeacherNotes,
-				Tone:         input.Tone,
+				StudentName:     stName,
+				StudentNickname: student.NamaPanggilan,
+				NIS:             student.NIS,
+				NISN:            student.NISN,
+				ExtraNames:      []string{student.NamaAyah, student.NamaIbu, student.NamaWali},
+				Element:         root.Title,
+				Achieved:        achieved,
+				Developing:      developing,
+				TeacherNotes:    input.TeacherNotes,
+				Tone:            input.Tone,
 			}); usedAI && strings.TrimSpace(aiText) != "" {
 				text = aiText
 			}

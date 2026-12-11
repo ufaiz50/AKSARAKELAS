@@ -27,6 +27,101 @@ const String _kPrefRefresh = 'eraport_refresh_token';
 const String _kPrefImpAccess = 'eraport_impersonator_access_token';
 const String _kPrefImpRefresh = 'eraport_impersonator_refresh_token';
 const String _kPrefImpName = 'eraport_impersonated_name';
+const String _kPrefStudentSession = 'eraport_student_session';
+
+const String kStudentTokenAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+String normalizeStudentTokenCode(String raw) {
+  return raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+}
+
+String formatStudentTokenCode(String raw) {
+  final cleaned = normalizeStudentTokenCode(raw);
+  final capped = cleaned.length > 10 ? cleaned.substring(0, 10) : cleaned;
+  if (capped.length <= 5) return capped;
+  return '${capped.substring(0, 5)}-${capped.substring(5)}';
+}
+
+bool isValidStudentTokenCode(String raw) {
+  final canonical = normalizeStudentTokenCode(raw);
+  if (canonical.length != 10) return false;
+  for (var i = 0; i < canonical.length; i++) {
+    if (!kStudentTokenAlphabet.contains(canonical[i])) return false;
+  }
+  return true;
+}
+
+/// Metadata sesi token sementara siswa (tanpa kata sandi/refresh token).
+class StudentSessionMeta {
+  const StudentSessionMeta({
+    required this.studentId,
+    required this.studentName,
+    required this.classId,
+    required this.sessionId,
+    required this.sessionTitle,
+    required this.sessionType,
+    this.nis = '',
+    this.nisn = '',
+    this.teachingAssignmentId,
+    this.expiresAt = '',
+  });
+
+  factory StudentSessionMeta.fromJson(JsonMap json) => StudentSessionMeta(
+        studentId: jStr(json['student_id']),
+        studentName: jStr(json['student_name'], 'Siswa'),
+        nis: jStr(json['nis']),
+        nisn: jStr(json['nisn']),
+        classId: jStr(json['class_id']),
+        sessionId: jStr(json['session_id']),
+        sessionTitle: jStr(json['session_title'], 'Sesi Belajar'),
+        sessionType: jStr(json['session_type'], 'lms_class'),
+        teachingAssignmentId: jStr(json['teaching_assignment_id']).isEmpty
+            ? null
+            : jStr(json['teaching_assignment_id']),
+        expiresAt: jStr(json['expires_at']),
+      );
+
+  final String studentId;
+  final String studentName;
+  final String nis;
+  final String nisn;
+  final String classId;
+  final String sessionId;
+  final String sessionTitle;
+  final String sessionType;
+  final String? teachingAssignmentId;
+  final String expiresAt;
+
+  JsonMap toJson() => <String, dynamic>{
+        'student_id': studentId,
+        'student_name': studentName,
+        'nis': nis,
+        'nisn': nisn,
+        'class_id': classId,
+        'session_id': sessionId,
+        'session_title': sessionTitle,
+        'session_type': sessionType,
+        if (teachingAssignmentId != null && teachingAssignmentId!.isNotEmpty)
+          'teaching_assignment_id': teachingAssignmentId,
+        'expires_at': expiresAt,
+      };
+}
+
+/// Respons media terautentikasi dari `GET /media/:id/stream`.
+class DownloadedMedia {
+  const DownloadedMedia({
+    required this.bytes,
+    required this.mimeType,
+    this.fileName,
+  });
+
+  final Uint8List bytes;
+  final String mimeType;
+  final String? fileName;
+
+  bool get isImage => mimeType.toLowerCase().startsWith('image/');
+  bool get isPdf => mimeType.toLowerCase().contains('application/pdf');
+}
 
 /// Error API dengan pesan siap tampil untuk guru.
 class ApiException implements Exception {
@@ -143,6 +238,8 @@ class ApiClient extends ChangeNotifier {
   String? _impersonatorAccessToken;
   String? _impersonatorRefreshToken;
   String _impersonatedName = '';
+  StudentSessionMeta? _studentSession;
+  bool _lastExpiredWasTokenSession = false;
   AppUser? _user;
   AuthStatus _status = AuthStatus.initializing;
   Future<_RefreshOutcome>? _refreshing;
@@ -173,6 +270,21 @@ class ApiClient extends ChangeNotifier {
   AppUser? get user => _user;
   AuthStatus get status => _status;
   bool get isLoggedIn => _status == AuthStatus.loggedIn;
+  StudentSessionMeta? get studentSession => _studentSession;
+  bool get isTokenSession =>
+      _studentSession != null || jStr(claims['token_scope']).isNotEmpty;
+  bool get lastExpiredWasTokenSession => _lastExpiredWasTokenSession;
+  String get studentId {
+    final fromClaim = jStr(claims['student_id']);
+    if (fromClaim.isNotEmpty) return fromClaim;
+    return _studentSession?.studentId ?? '';
+  }
+
+  bool consumeExpiredTokenSessionNotice() {
+    final was = _lastExpiredWasTokenSession;
+    _lastExpiredWasTokenSession = false;
+    return was;
+  }
 
   Map<String, dynamic> get claims => _decodeClaims(_accessToken);
 
@@ -318,6 +430,40 @@ class ApiClient extends ChangeNotifier {
     _impersonatorAccessToken = await _readWithMigration(_kPrefImpAccess);
     _impersonatorRefreshToken = await _readWithMigration(_kPrefImpRefresh);
     _impersonatedName = (await _readWithMigration(_kPrefImpName)) ?? '';
+    final rawStudentSess = await _readWithMigration(_kPrefStudentSession);
+    if (rawStudentSess != null && rawStudentSess.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawStudentSess);
+        if (decoded is Map) {
+          _studentSession =
+              StudentSessionMeta.fromJson(Map<String, dynamic>.from(decoded));
+        }
+      } catch (_) {
+        _studentSession = null;
+      }
+    }
+
+    if (_accessToken != null && _accessToken!.isNotEmpty && isTokenSession) {
+      final expSec = jInt(claims['exp'], 0);
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      if (expSec > 0 && nowSec >= expSec) {
+        await _clearSession();
+        _lastExpiredWasTokenSession = true;
+        _setStatus(AuthStatus.loggedOut);
+        return;
+      }
+      _user = AppUser(
+        id: studentId,
+        username: _studentSession?.nis.isNotEmpty == true
+            ? _studentSession!.nis
+            : 'siswa',
+        namaLengkap: _studentSession?.studentName ?? 'Siswa Sesi',
+        role: 'siswa',
+        schoolId: jStr(claims['school_id']),
+      );
+      _setStatus(AuthStatus.loggedIn);
+      return;
+    }
 
     if (_accessToken == null || _accessToken!.isEmpty) {
       if (_refreshToken != null && _refreshToken!.isNotEmpty) {
@@ -395,6 +541,8 @@ class ApiClient extends ChangeNotifier {
     _impersonatorAccessToken = null;
     _impersonatorRefreshToken = null;
     _impersonatedName = '';
+    _studentSession = null;
+    _lastExpiredWasTokenSession = false;
     await _persistTokens();
     try {
       await loadMe();
@@ -404,6 +552,77 @@ class ApiClient extends ChangeNotifier {
     }
     clearTenantCaches();
     _setStatus(AuthStatus.loggedIn);
+  }
+
+  /// Masuk siswa menggunakan kode token sesi 10 karakter (tanpa kata sandi / refresh token).
+  Future<StudentSessionMeta> redeemStudentToken(String rawCode) async {
+    final formatted = formatStudentTokenCode(rawCode);
+    final res = await _request(
+      (headers) => _http.post(
+        _uri('/student-tokens/redeem'),
+        headers: headers,
+        body: jsonEncode({'token': formatted}),
+      ),
+      auth: false,
+    );
+    if (res.statusCode == 429) {
+      var retryAfter = 60;
+      try {
+        final map = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+        if (map is Map) {
+          final rawRetry = jInt(map['retry_after'], 60);
+          if (rawRetry > 0) retryAfter = rawRetry;
+        }
+      } catch (_) {}
+      throw ApiException(
+        429,
+        'Terlalu banyak percobaan kode salah. Coba lagi dalam $retryAfter detik.',
+      );
+    }
+    final data = _decode(res);
+    final map = jMap(data);
+    final access = jStr(map['access_token'] ?? map['token']);
+    if (access.isEmpty) {
+      throw ApiException(
+        res.statusCode,
+        'Token sesi tidak diterima dari server.',
+      );
+    }
+    final studentMap = jMap(map['student']);
+    final sessionMap = jMap(map['session']);
+    final meta = StudentSessionMeta(
+      studentId: jStr(studentMap['id']),
+      studentName: jStr(studentMap['nama'], 'Siswa'),
+      nis: jStr(studentMap['nis']),
+      nisn: jStr(studentMap['nisn']),
+      classId: jStr(sessionMap['class_id'], jStr(studentMap['class_id'])),
+      sessionId: jStr(sessionMap['id']),
+      sessionTitle: jStr(sessionMap['title'], 'Sesi Belajar'),
+      sessionType: jStr(sessionMap['session_type'], 'lms_class'),
+      teachingAssignmentId: jStr(sessionMap['teaching_assignment_id']).isEmpty
+          ? null
+          : jStr(sessionMap['teaching_assignment_id']),
+      expiresAt: jStr(map['expires_at'], jStr(sessionMap['expires_at'])),
+    );
+
+    _accessToken = access;
+    _refreshToken = null;
+    _impersonatorAccessToken = null;
+    _impersonatorRefreshToken = null;
+    _impersonatedName = '';
+    _studentSession = meta;
+    _lastExpiredWasTokenSession = false;
+    _user = AppUser(
+      id: meta.studentId,
+      username: meta.nis.isNotEmpty ? meta.nis : 'siswa',
+      namaLengkap: meta.studentName,
+      role: 'siswa',
+      schoolId: jStr(claims['school_id']),
+    );
+    await _persistTokens();
+    clearTenantCaches();
+    _setStatus(AuthStatus.loggedIn);
+    return meta;
   }
 
   Future<AppUser> loadMe() async {
@@ -441,17 +660,20 @@ class ApiClient extends ChangeNotifier {
     _impersonatorAccessToken = null;
     _impersonatorRefreshToken = null;
     _impersonatedName = '';
+    _studentSession = null;
     _user = null;
     await _safeSecureDelete(_kPrefAccess);
     await _safeSecureDelete(_kPrefRefresh);
     await _safeSecureDelete(_kPrefImpAccess);
     await _safeSecureDelete(_kPrefImpRefresh);
     await _safeSecureDelete(_kPrefImpName);
+    await _safeSecureDelete(_kPrefStudentSession);
     await _prefs?.remove(_kPrefAccess);
     await _prefs?.remove(_kPrefRefresh);
     await _prefs?.remove(_kPrefImpAccess);
     await _prefs?.remove(_kPrefImpRefresh);
     await _prefs?.remove(_kPrefImpName);
+    await _prefs?.remove(_kPrefStudentSession);
     clearTenantCaches();
   }
 
@@ -470,6 +692,10 @@ class ApiClient extends ChangeNotifier {
     await put(_kPrefImpAccess, _impersonatorAccessToken);
     await put(_kPrefImpRefresh, _impersonatorRefreshToken);
     await put(_kPrefImpName, _impersonatedName);
+    await put(
+      _kPrefStudentSession,
+      _studentSession == null ? null : jsonEncode(_studentSession!.toJson()),
+    );
   }
 
   /// Menukar refresh token menjadi access token baru. Hanya satu refresh
@@ -661,6 +887,16 @@ class ApiClient extends ChangeNotifier {
         if (_isNonSessionCredential401(res)) {
           return res;
         }
+        // Token-session siswa tidak memiliki refresh token: jangan pernah memanggil /refresh!
+        if (isTokenSession) {
+          await _clearSession();
+          _lastExpiredWasTokenSession = true;
+          _setStatus(AuthStatus.loggedOut);
+          throw ApiException(
+            401,
+            'Sesi token siswa telah berakhir atau ditutup. Masukkan kode baru dari guru.',
+          );
+        }
         final wasImpersonating = _impersonatorAccessToken != null;
         final outcome = await _tryRefreshOutcome();
         if (outcome == _RefreshOutcome.refreshed) {
@@ -815,6 +1051,296 @@ class ApiClient extends ChangeNotifier {
   Future<List<JsonMap>> getMyParentLinks() async {
     final res = await get('/parent-links/me');
     return jList(res);
+  }
+
+  // ------------------------------------------------------- Fase 2: LMS ----
+
+  Future<List<JsonMap>> getLmsClassrooms({
+    Map<String, dynamic> query = const {},
+  }) async {
+    final res = await get('/lms/classrooms', query: query);
+    return jList(res);
+  }
+
+  Future<JsonMap> getLmsClassroomDetail(String taId) async {
+    final res = await get('/lms/classrooms/$taId');
+    return jObject(res);
+  }
+
+  Future<List<JsonMap>> getLmsModules(String taId) async {
+    final res = await get('/lms/classrooms/$taId/modules');
+    return jList(res);
+  }
+
+  Future<List<JsonMap>> getLmsAnnouncements(String taId) async {
+    final res = await get('/lms/classrooms/$taId/announcements');
+    return jList(res);
+  }
+
+  Future<JsonMap> markMaterialProgress(
+    String materialId, {
+    String status = 'completed',
+  }) async {
+    final res = await post(
+      '/lms/materials/$materialId/progress',
+      body: {'status': status},
+    );
+    return jObject(res);
+  }
+
+  Future<List<JsonMap>> getLmsAssignments(String taId) async {
+    final res = await get('/lms/classrooms/$taId/assignments');
+    return jList(res);
+  }
+
+  Future<JsonMap> getLmsAssignmentDetail(String assignmentId) async {
+    final res = await get('/lms/assignments/$assignmentId');
+    return jMap(res);
+  }
+
+  Future<JsonMap> submitLmsAssignment(
+    String assignmentId, {
+    String textAnswer = '',
+    List<String> mediaObjectIds = const [],
+    bool saveAsDraft = false,
+  }) async {
+    final res = await post(
+      '/lms/assignments/$assignmentId/submissions',
+      body: {
+        'text_answer': textAnswer,
+        'media_object_ids': mediaObjectIds,
+        'save_as_draft': saveAsDraft,
+      },
+    );
+    return jMap(res);
+  }
+
+  Future<List<JsonMap>> getLmsAssignmentSubmissions(String assignmentId) async {
+    final res = await get('/lms/assignments/$assignmentId/submissions');
+    return jList(res);
+  }
+
+  Future<JsonMap> gradeLmsSubmission(
+    String submissionId, {
+    double? score,
+    String feedback = '',
+    String status = 'graded',
+  }) async {
+    final res = await put(
+      '/lms/submissions/$submissionId/grade',
+      body: {
+        'score': score,
+        'feedback': feedback,
+        'status': status,
+      },
+    );
+    return jObject(res);
+  }
+
+  Future<List<JsonMap>> getLmsAttendanceSessions({
+    Map<String, dynamic> query = const {},
+  }) async {
+    final res = await get('/lms/attendance/sessions', query: query);
+    return jList(res);
+  }
+
+  Future<JsonMap> getLmsAttendanceSessionDetail(String sessionId) async {
+    final res = await get('/lms/attendance/sessions/$sessionId');
+    return jObject(res);
+  }
+
+  Future<JsonMap> createLmsAttendanceSession(Map<String, dynamic> payload) async {
+    final res = await post(
+      '/lms/attendance/sessions',
+      body: stripSchoolId(payload),
+    );
+    return jObject(res);
+  }
+
+  Future<List<JsonMap>> saveLmsAttendanceRecords(
+    String sessionId,
+    List<Map<String, dynamic>> records,
+  ) async {
+    final res = await put(
+      '/lms/attendance/sessions/$sessionId/records',
+      body: {'records': records},
+    );
+    return jList(res);
+  }
+
+  Future<JsonMap> getLmsAttendanceSummary({
+    required String classId,
+    required String academicYearId,
+    required String semesterId,
+    String source = 'derived_from_subjects',
+  }) async {
+    final res = await get('/lms/attendance/summary', query: {
+      'class_id': classId,
+      'academic_year_id': academicYearId,
+      'semester_id': semesterId,
+      'source': source,
+    });
+    return jMap(res);
+  }
+
+  Future<JsonMap> syncLmsAttendanceToReport({
+    required String classId,
+    required String academicYearId,
+    required String semesterId,
+    String source = 'derived_from_subjects',
+    bool strict = false,
+  }) async {
+    final res = await post(
+      '/lms/attendance/sync-report',
+      body: stripSchoolId({
+        'class_id': classId,
+        'academic_year_id': academicYearId,
+        'semester_id': semesterId,
+        'source': source,
+        'strict': strict,
+      }),
+    );
+    return jMap(res);
+  }
+
+  /// Unggah media privat LMS via `/media/upload`.
+  Future<JsonMap> uploadMedia({
+    required String filePath,
+    required String scope,
+    String? ownerEntityType,
+    String? ownerEntityId,
+    String? schoolId,
+    String? fileName,
+  }) async {
+    final res = await _request(
+      (h) async {
+        final request = http.MultipartRequest('POST', _uri('/media/upload'));
+        request.headers.addAll(h..remove('Content-Type'));
+        request.fields['scope'] = scope;
+        if (ownerEntityType != null && ownerEntityType.isNotEmpty) {
+          request.fields['owner_entity_type'] = ownerEntityType;
+        }
+        if (ownerEntityId != null && ownerEntityId.isNotEmpty) {
+          request.fields['owner_entity_id'] = ownerEntityId;
+        }
+        if (isSuperAdmin && schoolId != null && schoolId.isNotEmpty) {
+          request.fields['school_id'] = schoolId;
+        }
+        request.files.add(await http.MultipartFile.fromPath(
+          'file',
+          filePath,
+          filename: fileName,
+        ));
+        final streamed = await request.send();
+        return http.Response.fromStream(streamed);
+      },
+      json: false,
+    );
+    return jMap(_decode(res));
+  }
+
+  /// Unduh media privat LMS via `/media/:id/stream` lengkap dengan MIME & nama berkas.
+  Future<DownloadedMedia> downloadMediaObject(
+    String mediaId, {
+    String? fallbackMimeType,
+    String? fallbackFileName,
+  }) async {
+    final res = await _request((h) {
+      final headers = Map<String, String>.from(h)..['Accept'] = '*/*';
+      return _http.get(_uri('/media/${Uri.encodeComponent(mediaId)}/stream'),
+          headers: headers);
+    });
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final text = utf8.decode(res.bodyBytes, allowMalformed: true);
+      throw ApiException(res.statusCode, _errorMessage(res.statusCode, text));
+    }
+
+    final bytes = res.bodyBytes;
+    var mime = (res.headers['content-type'] ?? '').split(';').first.trim();
+    if (mime.isEmpty || mime == 'application/octet-stream') {
+      mime = _sniffMimeType(bytes) ??
+          (fallbackMimeType != null && fallbackMimeType.isNotEmpty
+              ? fallbackMimeType
+              : 'application/octet-stream');
+    }
+
+    String? fileName = _parseContentDispositionFilename(
+      res.headers['content-disposition'],
+    );
+    if (fileName == null || fileName.isEmpty) {
+      fileName = (fallbackFileName != null && fallbackFileName.trim().isNotEmpty)
+          ? fallbackFileName.trim()
+          : _defaultFilenameForMime(mediaId, mime);
+    }
+
+    return DownloadedMedia(bytes: bytes, mimeType: mime, fileName: fileName);
+  }
+
+  static String? _sniffMimeType(Uint8List bytes) {
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x25 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x44 &&
+        bytes[3] == 0x46) {
+      return 'application/pdf';
+    }
+    return null;
+  }
+
+  static String? _parseContentDispositionFilename(String? header) {
+    if (header == null || header.isEmpty) return null;
+    final utf8Match =
+        RegExp(r"filename\*=UTF-8''([^;\s]+)", caseSensitive: false)
+            .firstMatch(header);
+    if (utf8Match != null) {
+      try {
+        return Uri.decodeComponent(utf8Match.group(1)!).trim();
+      } catch (_) {}
+    }
+    final quotedMatch =
+        RegExp(r'filename="([^"]+)"', caseSensitive: false).firstMatch(header);
+    if (quotedMatch != null) return quotedMatch.group(1)!.trim();
+    final bareMatch = RegExp(r'filename=([^;\s]+)', caseSensitive: false)
+        .firstMatch(header);
+    if (bareMatch != null) return bareMatch.group(1)!.trim();
+    return null;
+  }
+
+  static String _defaultFilenameForMime(String mediaId, String mime) {
+    final shortId = mediaId.length > 8 ? mediaId.substring(0, 8) : mediaId;
+    final lower = mime.toLowerCase();
+    if (lower == 'image/png') return 'lampiran_$shortId.png';
+    if (lower == 'image/jpeg' || lower == 'image/jpg') {
+      return 'lampiran_$shortId.jpg';
+    }
+    if (lower == 'image/webp') return 'lampiran_$shortId.webp';
+    if (lower == 'application/pdf') return 'lampiran_$shortId.pdf';
+    if (lower.contains('wordprocessingml')) return 'lampiran_$shortId.docx';
+    return 'lampiran_$shortId';
   }
 
   /// Unduh berkas biner (mis. PDF rapor).

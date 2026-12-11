@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"golang-rest-api-template/pkg/auth"
@@ -10,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -208,10 +211,74 @@ func callerSchoolContext(c *gin.Context) (*string, bool) {
 	return nil, false
 }
 
+func callerUserIDFromContext(c *gin.Context) string {
+	if val, exists := c.Get("user_id"); exists {
+		if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	if claimsAny, exists := c.Get("user"); exists {
+		if claims, ok := claimsAny.(map[string]any); ok {
+			if s, _ := claims["user_id"].(string); strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
+func callerImpersonatedBy(c *gin.Context) string {
+	if val, exists := c.Get("impersonated_by"); exists {
+		if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	if claimsAny, exists := c.Get("user"); exists {
+		if claims, ok := claimsAny.(map[string]any); ok {
+			if s, _ := claims["impersonated_by"].(string); strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
+func callerTokenScope(c *gin.Context) string {
+	if val, exists := c.Get("token_scope"); exists {
+		if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	if claimsAny, exists := c.Get("user"); exists {
+		if claims, ok := claimsAny.(map[string]any); ok {
+			if s, _ := claims["token_scope"].(string); strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
+
 func findCallerUser(db database.Database, c *gin.Context, username string) (models.User, error) {
 	var user models.User
-	query := db.Where("username = ?", username)
-	if schoolID, hasSchool := callerSchoolContext(c); hasSchool {
+	schoolID, hasSchool := callerSchoolContext(c)
+
+	if uid := callerUserIDFromContext(c); uid != "" && isValidUUID(uid) {
+		q := db.Where("id = ?", uid)
+		if hasSchool {
+			if schoolID != nil {
+				q = q.Where("school_id = ?", *schoolID)
+			} else {
+				q = q.Where("school_id IS NULL")
+			}
+		}
+		if err := q.First(&user).Error(); err == nil {
+			return user, nil
+		}
+	}
+
+	query := db.Where("LOWER(username) = LOWER(?)", strings.TrimSpace(username))
+	if hasSchool {
 		if schoolID != nil {
 			query = query.Where("school_id = ?", *schoolID)
 		} else {
@@ -220,6 +287,75 @@ func findCallerUser(db database.Database, c *gin.Context, username string) (mode
 	}
 	err := query.First(&user).Error()
 	return user, err
+}
+
+var (
+	reAvatarMediaStream = regexp.MustCompile(`^/api/v1/media/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/stream$`)
+	reAvatarDataURL     = regexp.MustCompile(`^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$`)
+)
+
+const maxAvatarDecodedBytes = 2 << 20 // 2 MB
+
+// validateAvatarValue enforces SEC-17 on user profile avatars:
+// allows empty string, private /api/v1/media/<uuid>/stream URL, or base64 data:image/(jpeg|png|webp)
+// verified against file magic bytes and capped at 2 MB decoded.
+func validateAvatarValue(raw string) (int, string) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, ""
+	}
+	if reAvatarMediaStream.MatchString(trimmed) {
+		return 0, ""
+	}
+	m := reAvatarDataURL.FindStringSubmatch(trimmed)
+	if len(m) != 3 {
+		return http.StatusUnsupportedMediaType, "format avatar tidak didukung; hanya JPEG, PNG, WEBP, atau URL media internal yang diperbolehkan"
+	}
+	declaredType := "image/" + strings.ToLower(m[1])
+	b64Payload := strings.Join(strings.Fields(m[2]), "")
+	if len(b64Payload) > 2_800_000 {
+		return http.StatusRequestEntityTooLarge, "avatar terlalu besar, maksimal 2 MB"
+	}
+	decoded, err := base64.StdEncoding.DecodeString(b64Payload)
+	if err != nil {
+		decoded, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(b64Payload, "="))
+		if err != nil {
+			return http.StatusUnsupportedMediaType, "avatar base64 tidak valid"
+		}
+	}
+	if len(decoded) == 0 {
+		return http.StatusUnsupportedMediaType, "avatar kosong"
+	}
+	if len(decoded) > maxAvatarDecodedBytes {
+		return http.StatusRequestEntityTooLarge, "avatar terlalu besar, maksimal 2 MB"
+	}
+	headLen := len(decoded)
+	if headLen > 512 {
+		headLen = 512
+	}
+	headLower := strings.ToLower(string(bytes.TrimSpace(decoded[:headLen])))
+	if strings.Contains(headLower, "<svg") || strings.Contains(headLower, "<html") || strings.Contains(headLower, "<!doctype html") || strings.Contains(headLower, "<script") {
+		return http.StatusUnsupportedMediaType, "konten markup atau script tidak diperbolehkan pada avatar"
+	}
+	detected := http.DetectContentType(decoded[:headLen])
+	switch declaredType {
+	case "image/jpeg":
+		if len(decoded) < 3 || decoded[0] != 0xFF || decoded[1] != 0xD8 || decoded[2] != 0xFF || detected != "image/jpeg" {
+			return http.StatusUnsupportedMediaType, "magic bytes avatar tidak cocok dengan gambar JPEG"
+		}
+	case "image/png":
+		pngSig := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+		if len(decoded) < 8 || !bytes.Equal(decoded[:8], pngSig) || detected != "image/png" {
+			return http.StatusUnsupportedMediaType, "magic bytes avatar tidak cocok dengan gambar PNG"
+		}
+	case "image/webp":
+		if len(decoded) < 12 || !bytes.Equal(decoded[:4], []byte("RIFF")) || !bytes.Equal(decoded[8:12], []byte("WEBP")) || detected != "image/webp" {
+			return http.StatusUnsupportedMediaType, "magic bytes avatar tidak cocok dengan gambar WEBP"
+		}
+	default:
+		return http.StatusUnsupportedMediaType, "format avatar tidak didukung"
+	}
+	return 0, ""
 }
 
 func revokeUserRefreshTokens(tx database.Database, userID string, schoolID *string, reason string, now time.Time) (int64, error) {
@@ -393,6 +529,16 @@ func (r *userRepository) LoginHandler(c *gin.Context) {
 }
 
 func (r *userRepository) RefreshTokenHandler(c *gin.Context) {
+	// Block student session token JWTs from calling refresh endpoint (Slice 2.1).
+	if header := c.GetHeader("Authorization"); strings.HasPrefix(header, "Bearer ") {
+		rawJWT := strings.TrimSpace(header[len("Bearer "):])
+		if rawJWT != "" {
+			if claims, err := auth.ParseAccessTokenUncheckedSession(rawJWT); err == nil && strings.TrimSpace(claims.TokenScope) != "" {
+				c.JSON(http.StatusForbidden, gin.H{"error": "token sesi siswa tidak mendukung refresh"})
+				return
+			}
+		}
+	}
 	var req models.RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -598,11 +744,13 @@ func (r *userRepository) LogoutHandler(c *gin.Context) {
 }
 
 func (r *userRepository) LogoutAllHandler(c *gin.Context) {
-	if imp, exists := c.Get("impersonated_by"); exists {
-		if impStr, _ := imp.(string); strings.TrimSpace(impStr) != "" {
-			c.JSON(http.StatusForbidden, gin.H{"error": "tidak dapat keluar dari semua sesi saat mode impersonate"})
-			return
-		}
+	if callerTokenScope(c) != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "token sesi siswa tidak dapat menggunakan logout-all"})
+		return
+	}
+	if impStr := callerImpersonatedBy(c); impStr != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "tidak dapat keluar dari semua sesi saat mode impersonate"})
+		return
 	}
 	username := callerUsernameFromContext(c)
 	if username == "" {
@@ -942,6 +1090,39 @@ func (r *userRepository) UpdateMeHandler(c *gin.Context) {
 	}
 	username, _ := claims["username"].(string)
 
+	// Slice 2.1: Block student session token JWTs from mutating account profile/password.
+	if callerTokenScope(c) != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "token sesi siswa tidak dapat mengubah profil atau password"})
+		return
+	}
+
+	// SEC-14: Block PUT /me during impersonation and record append-only audit log.
+	if impBy := callerImpersonatedBy(c); impBy != "" {
+		schoolID, _ := callerSchoolContext(c)
+		targetEntityID := callerUserIDFromContext(c)
+		if targetEntityID == "" {
+			if u, findErr := findCallerUser(r.DB, c, username); findErr == nil {
+				targetEntityID = u.ID
+				if schoolID == nil {
+					schoolID = u.SchoolID
+				}
+			}
+		}
+		writeAuditLog(r.DB, c, models.AuditLog{
+			SchoolID:   schoolID,
+			Action:     "impersonation_self_update_blocked",
+			EntityType: "user",
+			EntityID:   targetEntityID,
+			IPAddress:  strings.TrimSpace(c.ClientIP()),
+			AfterJSON: auditJSON(map[string]any{
+				"username":        username,
+				"impersonated_by": impBy,
+			}),
+		})
+		c.JSON(http.StatusForbidden, gin.H{"error": "tidak dapat mengubah profil atau password saat mode impersonate"})
+		return
+	}
+
 	var req UpdateMeRequest
 	rawMap, err := bindJSONWithPresence(c, &req)
 	if err != nil {
@@ -956,10 +1137,12 @@ func (r *userRepository) UpdateMeHandler(c *gin.Context) {
 	}
 
 	// Build update map — never update username
-	// Reject oversized avatar (> ~2 MB raw = ~2.7M base64 chars)
-	if len(req.Avatar) > 2_800_000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "avatar terlalu besar, maksimal 2 MB"})
-		return
+	// SEC-17: Strict avatar MIME / magic-byte / size validation
+	if _, hasAvatar := rawMap["avatar"]; hasAvatar {
+		if status, errMsg := validateAvatarValue(req.Avatar); status != 0 {
+			c.JSON(status, gin.H{"error": errMsg})
+			return
+		}
 	}
 
 	trimmedNama := strings.TrimSpace(req.NamaLengkap)

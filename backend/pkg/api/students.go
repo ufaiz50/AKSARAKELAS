@@ -117,9 +117,9 @@ func (r *studentRepository) CreateStudent(c *gin.Context) {
 		return
 	}
 
-	// Reject oversized photo (> ~2 MB raw = ~2.7M base64 chars)
-	if len(input.Foto) > 2_800_000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "foto terlalu besar, maksimal 2 MB"})
+	// Validate photo format, magic bytes, and size (reject SVG/HTML/disguised files with 415)
+	if status, errMsg := validateAvatarValue(input.Foto); status != 0 {
+		c.JSON(status, gin.H{"error": errMsg})
 		return
 	}
 
@@ -214,8 +214,8 @@ func (r *studentRepository) UpdateStudent(c *gin.Context) {
 		return
 	}
 
-	if len(input.Foto) > 2_800_000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "foto terlalu besar, maksimal 2 MB"})
+	if status, errMsg := validateAvatarValue(input.Foto); status != 0 {
+		c.JSON(status, gin.H{"error": errMsg})
 		return
 	}
 

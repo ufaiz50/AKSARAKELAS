@@ -18,8 +18,8 @@ type ClassSchedule struct {
 	TeacherID            string              `json:"teacher_id" gorm:"type:uuid;not null;index:idx_class_schedules_teacher_day"`
 	Teacher              *User               `json:"teacher,omitempty" gorm:"constraint:OnUpdate:CASCADE,OnDelete:RESTRICT;foreignKey:TeacherID;references:ID"`
 	DayOfWeek            int16               `json:"day_of_week" gorm:"type:smallint;not null;index:idx_class_schedules_class_day;index:idx_class_schedules_teacher_day"`
-	StartTime            string              `json:"start_time" gorm:"type:time;not null"`
-	EndTime              string              `json:"end_time" gorm:"type:time;not null"`
+	StartTime            string              `json:"start_time" gorm:"type:time without time zone;not null"`
+	EndTime              string              `json:"end_time" gorm:"type:time without time zone;not null"`
 	Room                 string              `json:"room,omitempty" gorm:"type:varchar(60)"`
 	CreatedAt            time.Time           `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt            time.Time           `json:"updated_at" gorm:"autoUpdateTime"`

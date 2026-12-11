@@ -95,7 +95,8 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
   const jwtSchoolId = isClient ? auth.getSchoolId() : null;
   const username = isClient ? auth.getUsername() : null;
   const isSuperAdmin = role === "super_admin";
-  const canListSchools = isAdminLike(role);
+  const isTokenSession = isClient && auth.isTokenSession();
+  const canListSchools = isAdminLike(role) && !isTokenSession;
   const hasToken = isClient && Boolean(auth.getToken());
 
   const ownerKey = isClient && isSuperAdmin ? `${role ?? ""}:${username ?? ""}` : "";
@@ -143,10 +144,13 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     return validatedSuperAdminSchoolId;
   }, [isClient, isSuperAdmin, jwtSchoolId, validatedSuperAdminSchoolId]);
 
-  // Load school profile for all authenticated roles (super_admin passes selectedSchoolId when chosen).
+  // Load school profile for regular authenticated roles (skip for student token sessions to honor F2-SEC-01 allowlist).
   const profileQuery = useQuery({
     queryKey: ["school-profile-header", selectedSchoolId ?? jwtSchoolId ?? "", username ?? ""],
-    enabled: hasToken && (!isSuperAdmin || Boolean(selectedSchoolId) || !schoolsQuery.isLoading),
+    enabled:
+      hasToken &&
+      !isTokenSession &&
+      (!isSuperAdmin || Boolean(selectedSchoolId) || !schoolsQuery.isLoading),
     queryFn: async () => {
       const qs =
         isSuperAdmin && selectedSchoolId

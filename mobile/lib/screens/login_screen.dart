@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/api_client.dart';
 import '../core/app_version.dart';
@@ -6,7 +7,14 @@ import '../widgets/common.dart';
 import '../widgets/kai_widgets.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.initialTokenMode = false,
+    this.client,
+  });
+
+  final bool initialTokenMode;
+  final ApiClient? client;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -16,18 +24,33 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _tokenCode = TextEditingController();
+
+  bool _isTokenMode = false;
+  bool _expiredTokenNotice = false;
   bool _obscure = true;
   bool _busy = false;
   String? _error;
+
+  ApiClient get _client => widget.client ?? apiClient;
+
+  @override
+  void initState() {
+    super.initState();
+    final expired = _client.consumeExpiredTokenSessionNotice();
+    _isTokenMode = widget.initialTokenMode || expired;
+    _expiredTokenNotice = expired;
+  }
 
   @override
   void dispose() {
     _username.dispose();
     _password.dispose();
+    _tokenCode.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submitStaff() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
     setState(() {
@@ -35,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await apiClient.login(
+      await _client.login(
         _username.text,
         _password.text,
         rememberMe: true,
@@ -53,19 +76,61 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  InputDecoration _decoration(String label, IconData icon, {Widget? suffix}) {
+  Future<void> _submitToken() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _expiredTokenNotice = false;
+    });
+    try {
+      await _client.redeemStudentToken(_tokenCode.text);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      String msg;
+      switch (e.statusCode) {
+        case 401:
+          msg =
+              'Kode akses tidak valid, sudah dicabut, atau sesi telah berakhir. Minta kode baru ke guru.';
+        case 402:
+          msg =
+              'Masa aktif langganan sekolah sedang berakhir. Hubungi guru atau admin sekolah.';
+        case 409:
+          msg =
+              'Kode akses sekali pakai ini sudah pernah digunakan. Minta guru merotasi token Anda.';
+        default:
+          msg = e.message;
+      }
+      setState(() => _error = msg);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Gagal memverifikasi kode akses. Coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  InputDecoration _decoration(
+    String label,
+    IconData icon, {
+    Widget? suffix,
+    String? hint,
+  }) {
     OutlineInputBorder border(Color color, [double width = 1]) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: color, width: width),
         );
     return InputDecoration(
       labelText: label,
+      hintText: hint,
       filled: true,
       fillColor: AppColors.slate50,
       prefixIcon: Icon(icon, color: AppColors.emeraldDark),
       suffixIcon: suffix,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: border(AppColors.slate200),
       enabledBorder: border(AppColors.slate200),
       focusedBorder: border(AppColors.emerald, 1.8),
@@ -78,153 +143,311 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.slate50,
-      body: Stack(children: [
-        // Latar: gradien lembut + cahaya emerald organik di atas.
-        const Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFFF0FDF4), Color(0xFFECFDF5), Color(0xFFF8FAFC)],
-                stops: [0.0, 0.45, 1.0],
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          top: -120,
-          left: -60,
-          child: _Glow(size: 320, color: AppColors.emeraldLight.withValues(alpha: 0.22)),
-        ),
-        Positioned(
-          top: 40,
-          right: -90,
-          child: _Glow(size: 260, color: AppColors.emerald.withValues(alpha: 0.14)),
-        ),
-        Positioned(
-          bottom: -100,
-          right: -40,
-          child: _Glow(size: 240, color: AppColors.coral.withValues(alpha: 0.10)),
-        ),
-        SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _BrandHeader(),
-                        const SizedBox(height: 26),
-                        _loginCard(),
-                        const SizedBox(height: 22),
-                        const _Footer(),
-                      ]),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _BrandHeader(),
+                    const SizedBox(height: 22),
+                    _loginCard(),
+                    const SizedBox(height: 20),
+                    const _Footer(),
+                  ],
                 ),
               ),
             ),
           ),
         ),
-      ]),
+      ),
     );
   }
 
   Widget _loginCard() {
+    final canonicalLen = normalizeStudentTokenCode(_tokenCode.text).length;
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: AppColors.slate100),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.slate200),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x14059669), blurRadius: 40, offset: Offset(0, 18)),
-          BoxShadow(
-              color: Color(0x140F172A), blurRadius: 14, offset: Offset(0, 4)),
+            color: Color(0x120F172A),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
         ],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Selamat Datang, Pendidik 👋',
-            style: TextStyle(
-                fontSize: 21,
-                height: 1.2,
-                fontWeight: FontWeight.w800,
-                color: AppColors.slate900)),
-        const SizedBox(height: 6),
-        const Text('Masuk untuk mengelola penilaian perkembangan ananda.',
-            style: TextStyle(
-                fontSize: 13.5, height: 1.4, color: AppColors.slate500)),
-        const SizedBox(height: 22),
-        TextFormField(
-          controller: _username,
-          enabled: !_busy,
-          textInputAction: TextInputAction.next,
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: const [AutofillHints.username],
-          style: const TextStyle(fontWeight: FontWeight.w600),
-          decoration: _decoration('Username', Icons.person_rounded),
-          validator: (v) =>
-              (v == null || v.trim().isEmpty) ? 'Username wajib diisi' : null,
-        ),
-        const SizedBox(height: 14),
-        TextFormField(
-          controller: _password,
-          enabled: !_busy,
-          obscureText: _obscure,
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.password],
-          onFieldSubmitted: (_) => _submit(),
-          style: const TextStyle(fontWeight: FontWeight.w600),
-          decoration: _decoration(
-            'Kata sandi',
-            Icons.lock_rounded,
-            suffix: IconButton(
-              tooltip: _obscure ? 'Tampilkan' : 'Sembunyikan',
-              icon: Icon(
-                  _obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  color: AppColors.slate500),
-              onPressed: () => setState(() => _obscure = !_obscure),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Mode Toggle: Akun Staf / Wali vs Token Siswa
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment<bool>(
+                value: false,
+                label: Text('Akun Staf / Wali'),
+                icon: Icon(Icons.badge_outlined, size: 18),
+              ),
+              ButtonSegment<bool>(
+                value: true,
+                label: Text('Token Siswa'),
+                icon: Icon(Icons.key_rounded, size: 18),
+              ),
+            ],
+            selected: {_isTokenMode},
+            onSelectionChanged: _busy
+                ? null
+                : (selection) {
+                    setState(() {
+                      _isTokenMode = selection.first;
+                      _error = null;
+                    });
+                  },
+            style: ButtonStyle(
+              minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+              textStyle: const WidgetStatePropertyAll(
+                TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              backgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return const Color(0xFFECFDF5);
+                }
+                return Colors.white;
+              }),
+              foregroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppColors.emeraldDeep;
+                }
+                return AppColors.slate600;
+              }),
             ),
           ),
-          validator: (v) =>
-              (v == null || v.isEmpty) ? 'Kata sandi wajib diisi' : null,
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 14),
-          InfoBanner(
-              message: _error!, icon: Icons.error_outline, tone: toneRose),
+          const SizedBox(height: 18),
+          if (!_isTokenMode) ...[
+            const Text(
+              'Masuk ke Aksara Kelas',
+              style: TextStyle(
+                fontSize: 20,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+                color: AppColors.slate900,
+              ),
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Gunakan akun guru, wali kelas, admin, siswa, atau orang tua dari sekolah Anda.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.slate600,
+              ),
+            ),
+            const SizedBox(height: 18),
+            TextFormField(
+              controller: _username,
+              enabled: !_busy,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofillHints: const [AutofillHints.username],
+              style: const TextStyle(fontWeight: FontWeight.w600),
+              decoration: _decoration('Username', Icons.person_rounded),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Username wajib diisi' : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _password,
+              enabled: !_busy,
+              obscureText: _obscure,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.password],
+              onFieldSubmitted: (_) => _submitStaff(),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+              decoration: _decoration(
+                'Kata sandi',
+                Icons.lock_rounded,
+                suffix: IconButton(
+                  tooltip: _obscure ? 'Tampilkan' : 'Sembunyikan',
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: AppColors.slate500,
+                  ),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              validator: (v) =>
+                  (v == null || v.isEmpty) ? 'Kata sandi wajib diisi' : null,
+            ),
+          ] else ...[
+            const Text(
+              'Masuk Siswa dengan Token',
+              style: TextStyle(
+                fontSize: 20,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+                color: AppColors.slate900,
+              ),
+            ),
+            const SizedBox(height: 5),
+            const Text(
+              'Masukkan kode 10 karakter dari kartu akses sesi yang dibagikan guru.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.slate600,
+              ),
+            ),
+            if (_expiredTokenNotice) ...[
+              const SizedBox(height: 12),
+              const InfoBanner(
+                message:
+                    'Sesi token sebelumnya telah berakhir atau ditutup. Masukkan kode baru untuk masuk kembali.',
+                icon: Icons.schedule_rounded,
+                tone: toneAmber,
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Kode Akses Sesi',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate700,
+                  ),
+                ),
+                Text(
+                  '$canonicalLen/10 karakter',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate500,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              key: const Key('student-token-field'),
+              controller: _tokenCode,
+              enabled: !_busy,
+              textCapitalization: TextCapitalization.characters,
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              enableSuggestions: false,
+              inputFormatters: [_TokenMaskFormatter()],
+              onChanged: (_) => setState(() {
+                if (_error != null) _error = null;
+              }),
+              onFieldSubmitted: (_) => _submitToken(),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2.4,
+                fontFamily: 'monospace',
+                color: AppColors.slate900,
+              ),
+              decoration: _decoration(
+                'Kode Sesi',
+                Icons.key_rounded,
+                hint: 'XXXXX-XXXXX',
+              ),
+              validator: (v) {
+                final raw = v ?? '';
+                if (normalizeStudentTokenCode(raw).length != 10) {
+                  return 'Masukkan 10 karakter kode akses (XXXXX-XXXXX)';
+                }
+                if (!isValidStudentTokenCode(raw)) {
+                  return 'Kode tidak boleh memuat angka 0, 1, huruf I, atau O';
+                }
+                return null;
+              },
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            InfoBanner(
+              message: _error!,
+              icon: Icons.error_outline,
+              tone: toneRose,
+            ),
+          ],
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: _busy
+                  ? null
+                  : (_isTokenMode ? _submitToken : _submitStaff),
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    _isTokenMode ? AppColors.indigo : AppColors.emeraldDark,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              icon: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.3,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(
+                      _isTokenMode
+                          ? Icons.login_rounded
+                          : Icons.arrow_forward_rounded,
+                      size: 20,
+                    ),
+              label: Text(
+                _busy
+                    ? 'Memproses...'
+                    : (_isTokenMode
+                        ? 'Masuk ke Kelas Virtual'
+                        : 'Masuk ke Aplikasi'),
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
         ],
-        const SizedBox(height: 20),
-        _GradientButton(busy: _busy, onPressed: _busy ? null : _submit),
-      ]),
+      ),
     );
   }
 }
 
-class _Glow extends StatelessWidget {
-  const _Glow({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
+class _TokenMaskFormatter extends TextInputFormatter {
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-        ),
-      ),
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final formatted = formatStudentTokenCode(newValue.text);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 }
@@ -234,116 +457,62 @@ class _BrandHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      // Cincin emerald bercahaya + logo.
-      Container(
-        padding: const EdgeInsets.all(7),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.emeraldLight, AppColors.emeraldDeep],
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white,
+            border: Border.all(color: const Color(0xFFA7F3D0), width: 2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x18059669),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
           ),
-          boxShadow: [
-            BoxShadow(
-                color: AppColors.emerald.withValues(alpha: 0.35),
-                blurRadius: 30,
-                spreadRadius: 2,
-                offset: const Offset(0, 10)),
-          ],
+          child: const ClipOval(child: BrandLogo(size: 72, radius: 36)),
         ),
-        child: Container(
-          padding: const EdgeInsets.all(3),
-          decoration: const BoxDecoration(
-              color: Colors.white, shape: BoxShape.circle),
-          child: const ClipOval(child: BrandLogo(size: 76, radius: 38)),
-        ),
-      ),
-      const SizedBox(height: 18),
-      const Text('Aksara Kelas',
+        const SizedBox(height: 14),
+        const Text(
+          'Aksara Kelas',
           textAlign: TextAlign.center,
           style: TextStyle(
-              fontSize: 31,
-              height: 1.1,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: AppColors.slate900)),
-      const SizedBox(height: 10),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0xFFD1FAE5),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFA7F3D0)),
-        ),
-        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.eco_rounded, size: 15, color: AppColors.emeraldDark),
-          SizedBox(width: 6),
-          Text('LMS & E-Raport SD–SMA',
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.emeraldDeep)),
-        ]),
-      ),
-    ]);
-  }
-}
-
-class _GradientButton extends StatelessWidget {
-  const _GradientButton({required this.busy, required this.onPressed});
-
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final disabled = onPressed == null;
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 150),
-      opacity: disabled ? 0.75 : 1,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          gradient: heroGradient,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x59059669),
-                blurRadius: 20,
-                offset: Offset(0, 8)),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onPressed,
-            child: Center(
-              child: busy
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2.4, color: Colors.white))
-                  : const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('Masuk ke Aplikasi',
-                            style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white)),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward_rounded,
-                            color: Colors.white, size: 21),
-                      ],
-                    ),
-            ),
+            fontSize: 28,
+            height: 1.1,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+            color: AppColors.slate900,
           ),
         ),
-      ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            color: const Color(0xFFECFDF5),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFA7F3D0)),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.school_rounded,
+                  size: 14, color: AppColors.emeraldDark),
+              SizedBox(width: 6),
+              Text(
+                'LMS & E-Raport SD–SMA',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.emeraldDeep,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -353,17 +522,33 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(children: [
-      Text('🔒 Aman & Terisolasi Antar Satuan PAUD',
+    return const Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.verified_user_outlined,
+                size: 14, color: AppColors.emeraldDark),
+            SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                'Aman & Terisolasi Antar Satuan Pendidikan',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.slate600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 4),
+        AppVersionText(
           textAlign: TextAlign.center,
-          style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.slate600)),
-      SizedBox(height: 4),
-      AppVersionText(
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 11, color: AppColors.slate400)),
-    ]);
+          style: TextStyle(fontSize: 11, color: AppColors.slate400),
+        ),
+      ],
+    );
   }
 }

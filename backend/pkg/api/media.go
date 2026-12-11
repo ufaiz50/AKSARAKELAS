@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -36,12 +37,41 @@ type mediaRepository struct {
 	DB         database.Database
 	Storage    storage.Driver
 	DriverName string
+	InitErr    error
+}
+
+func isReleaseOrProductionMode() bool {
+	return gin.Mode() == gin.ReleaseMode || strings.EqualFold(strings.TrimSpace(os.Getenv("ENV")), "production")
+}
+
+// NewMediaRepositoryChecked validates storage configuration and connectivity without silent fallback.
+func NewMediaRepositoryChecked(ctx context.Context, db database.Database) (*mediaRepository, error) {
+	driverName := storage.ActiveDriverName()
+	drv, err := storage.ValidateFromEnv(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &mediaRepository{
+		DB:         db,
+		Storage:    drv,
+		DriverName: driverName,
+	}, nil
 }
 
 func NewMediaRepository(db database.Database) *mediaRepository {
-	drv, err := storage.NewFromEnv()
 	driverName := storage.ActiveDriverName()
+	drv, err := storage.NewFromEnv()
 	if err != nil {
+		// SEC-13: Never silently fall back to local filesystem in release/production mode
+		// when STORAGE_DRIVER explicitly selects an external object store (s3/r2/minio) or invalid driver.
+		if isReleaseOrProductionMode() && driverName != "filesystem" {
+			return &mediaRepository{
+				DB:         db,
+				Storage:    nil,
+				DriverName: driverName,
+				InitErr:    err,
+			}
+		}
 		drv = storage.NewFilesystem("data/uploads")
 		driverName = "filesystem"
 	}
@@ -52,11 +82,17 @@ func NewMediaRepository(db database.Database) *mediaRepository {
 	}
 }
 
-func (r *mediaRepository) storageDriver() storage.Driver {
-	if r.Storage != nil {
-		return r.Storage
+func (r *mediaRepository) storageDriver() (storage.Driver, error) {
+	if r.InitErr != nil {
+		return nil, r.InitErr
 	}
-	return storage.NewFilesystem("data/uploads")
+	if r.Storage != nil {
+		return r.Storage, nil
+	}
+	if isReleaseOrProductionMode() && strings.TrimSpace(r.DriverName) != "" && r.DriverName != "filesystem" {
+		return nil, fmt.Errorf("object storage driver %q is not initialized", r.DriverName)
+	}
+	return storage.NewFilesystem("data/uploads"), nil
 }
 
 func (r *mediaRepository) driverName() string {
@@ -234,9 +270,36 @@ func (r *mediaRepository) Upload(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden for this media scope"})
 		return
 	}
+	// F2-SEC-01: Token-session students may upload ONLY assignment_submission files.
+	if (strings.TrimSpace(actor.TokenScope) != "" || strings.TrimSpace(actor.SessionID) != "") && scope != models.MediaScopeAssignment {
+		c.JSON(http.StatusForbidden, gin.H{"error": "token sesi siswa hanya diperbolehkan mengunggah lampiran tugas"})
+		return
+	}
 
 	ownerType := strings.ToLower(strings.TrimSpace(c.PostForm("owner_entity_type")))
 	ownerID := normalizeOptionalID(postFormPtr(c, "owner_entity_id"))
+	// F2-SEC-09: Reject unknown owner_entity_type on direct upload.
+	switch ownerType {
+	case "", "student", "class", "user":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid owner_entity_type (allowed: student, class, user)"})
+		return
+	}
+	// For siswa uploading assignment_submission files, enforce ownership to their own student_id.
+	if actor.Role == auth.RoleSiswa && scope == models.MediaScopeAssignment {
+		ownStudentID, sErr := resolveActorStudentID(ctxDB, actor)
+		if sErr != nil || ownStudentID == "" {
+			c.JSON(http.StatusForbidden, gin.H{"error": "student identity could not be verified"})
+			return
+		}
+		if ownerType == "" && ownerID == nil {
+			ownerType = "student"
+			ownerID = &ownStudentID
+		} else if ownerType != "student" || ownerID == nil || strings.TrimSpace(*ownerID) != ownStudentID {
+			c.JSON(http.StatusForbidden, gin.H{"error": "siswa may only upload assignment files for themselves"})
+			return
+		}
+	}
 	if ownerID != nil {
 		if !isValidUUID(*ownerID) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid owner_entity_id"})
@@ -264,6 +327,9 @@ func (r *mediaRepository) Upload(c *gin.Context) {
 				c.JSON(http.StatusForbidden, gin.H{"error": "cannot upload media for another user"})
 				return
 			}
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid owner_entity_type (allowed: student, class, user)"})
+			return
 		}
 	}
 
@@ -307,7 +373,13 @@ func (r *mediaRepository) Upload(c *gin.Context) {
 	objectID := uuid.NewString()
 	objectKey := fmt.Sprintf("%s/%s/%s%s", strings.TrimSpace(*schoolID), scope, objectID, canonicalExt)
 
-	if err := r.storageDriver().Put(c.Request.Context(), objectKey, bytes.NewReader(raw), int64(len(raw)), canonicalMIME); err != nil {
+	drv, drvErr := r.storageDriver()
+	if drvErr != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "object storage unavailable"})
+		return
+	}
+
+	if err := drv.Put(c.Request.Context(), objectKey, bytes.NewReader(raw), int64(len(raw)), canonicalMIME); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to store media object"})
 		return
 	}
@@ -354,7 +426,7 @@ func (r *mediaRepository) Upload(c *gin.Context) {
 			}),
 		})
 	}); err != nil {
-		_ = r.storageDriver().Delete(context.WithoutCancel(c.Request.Context()), objectKey)
+		_ = drv.Delete(context.WithoutCancel(c.Request.Context()), objectKey)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save media metadata"})
 		return
 	}
@@ -423,6 +495,22 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 		ownerID := strings.TrimSpace(*obj.OwnerEntityID)
 		switch strings.ToLower(strings.TrimSpace(obj.OwnerEntityType)) {
 		case "student":
+			// Unbound assignment_submission media owned by "student" is accessible ONLY by that student,
+			// their linked parent, or the uploader (prevents cross-subject teachers snooping draft files).
+			if obj.Scope == models.MediaScopeAssignment {
+				if actor.Role == auth.RoleSiswa {
+					ownID, err := resolveActorStudentID(db, actor)
+					return err == nil && ownID != "" && ownID == ownerID
+				}
+				if actor.Role == auth.RoleOrangTua {
+					allowed, err := CanAccessStudent(db, actor, ownerID)
+					return err == nil && allowed
+				}
+				if obj.UploaderUserID != nil && actor.UserID != "" && strings.TrimSpace(*obj.UploaderUserID) == actor.UserID {
+					return true
+				}
+				return false
+			}
 			allowed, err := CanAccessStudent(db, actor, ownerID)
 			return err == nil && allowed
 		case "class":
@@ -430,6 +518,41 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 			return err == nil && allowed
 		case "user":
 			return actor.UserID != "" && ownerID == actor.UserID
+		case "lms_material":
+			var mat models.LMSMaterial
+			if err := db.Where("id = ? AND school_id = ?", ownerID, obj.SchoolID).First(&mat).Error(); err != nil {
+				return false
+			}
+			allowed, _, err := CanAccessTeachingAssignment(db, actor, mat.TeachingAssignmentID)
+			if err != nil || !allowed {
+				return false
+			}
+			if actor.Role == auth.RoleSiswa || actor.Role == auth.RoleOrangTua {
+				return mat.IsVisibleToLearners(time.Now().UTC()) && isMaterialParentModulePublished(db, mat)
+			}
+			return true
+		case "lms_announcement":
+			var ann models.LMSAnnouncement
+			if err := db.Where("id = ? AND school_id = ?", ownerID, obj.SchoolID).First(&ann).Error(); err != nil {
+				return false
+			}
+			allowed, _, err := CanAccessTeachingAssignment(db, actor, ann.TeachingAssignmentID)
+			return err == nil && allowed
+		case "lms_assignment":
+			var asgn models.LMSAssignment
+			if err := db.Where("id = ? AND school_id = ?", ownerID, obj.SchoolID).First(&asgn).Error(); err != nil {
+				return false
+			}
+			allowed, _, err := CanAccessTeachingAssignment(db, actor, asgn.TeachingAssignmentID)
+			if err != nil || !allowed {
+				return false
+			}
+			if actor.Role == auth.RoleSiswa || actor.Role == auth.RoleOrangTua {
+				return asgn.Status != models.LMSAssignmentStatusDraft
+			}
+			return true
+		case "assignment_submission":
+			return canAccessAssignmentSubmissionByID(db, actor, obj.SchoolID, ownerID)
 		}
 	}
 
@@ -440,13 +563,81 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 	return false
 }
 
+// canAccessAssignmentSubmissionByID enforces strict anti-IDOR for assignment submissions and their attachments:
+// - super_admin / admin / kepsek: allowed within school
+// - siswa: strictly own submission only (never classmates)
+// - orang_tua: strictly linked child's submission only
+// - guru_mapel: strictly active teacher of the assignment's teaching_assignment (other subjects in same class denied)
+// - wali_kelas: homeroom teacher of class OR teacher of the assignment's teaching_assignment
+func canAccessAssignmentSubmissionByID(db database.Database, actor ActorContext, schoolID, submissionID string) bool {
+	if db == nil || strings.TrimSpace(submissionID) == "" {
+		return false
+	}
+	var sub models.LMSAssignmentSubmission
+	q := db.Where("id = ?", strings.TrimSpace(submissionID))
+	if strings.TrimSpace(schoolID) != "" {
+		q = q.Where("school_id = ?", strings.TrimSpace(schoolID))
+	}
+	if err := q.First(&sub).Error(); err != nil {
+		return false
+	}
+	return canAccessAssignmentSubmission(db, actor, sub)
+}
+
+func canAccessAssignmentSubmission(db database.Database, actor ActorContext, sub models.LMSAssignmentSubmission) bool {
+	role := strings.ToLower(strings.TrimSpace(actor.Role))
+	if role != auth.RoleSuperAdmin {
+		if actor.SchoolID == nil || strings.TrimSpace(*actor.SchoolID) != strings.TrimSpace(sub.SchoolID) {
+			return false
+		}
+	}
+	if auth.IsSchoolOversightRole(role) {
+		return true
+	}
+	switch role {
+	case auth.RoleSiswa:
+		ownID, err := resolveActorStudentID(db, actor)
+		if err != nil || ownID == "" || ownID != strings.TrimSpace(sub.StudentID) {
+			return false
+		}
+		// If student uses a session token locked to a specific TA, verify assignment's TA matches.
+		if strings.TrimSpace(actor.SessionID) != "" {
+			var asgn models.LMSAssignment
+			if err := db.Where("id = ? AND school_id = ?", sub.AssignmentID, sub.SchoolID).First(&asgn).Error(); err != nil {
+				return false
+			}
+			allowed, _, err := CanAccessTeachingAssignment(db, actor, asgn.TeachingAssignmentID)
+			return err == nil && allowed
+		}
+		return true
+	case auth.RoleOrangTua:
+		allowed, err := CanAccessStudent(db, actor, sub.StudentID)
+		return err == nil && allowed
+	case auth.RoleGuruMapel, auth.RoleWaliKelas, auth.LegacyRoleGuru:
+		var asgn models.LMSAssignment
+		if err := db.Where("id = ? AND school_id = ?", sub.AssignmentID, sub.SchoolID).First(&asgn).Error(); err != nil {
+			return false
+		}
+		allowed, _, err := CanManageTeachingAssignment(db, actor, asgn.TeachingAssignmentID)
+		return err == nil && allowed
+	default:
+		return false
+	}
+}
+
 func (r *mediaRepository) Stream(c *gin.Context) {
 	obj, ok := r.loadAuthorizedMedia(c)
 	if !ok {
 		return
 	}
 
-	reader, err := r.storageDriver().Open(c.Request.Context(), obj.ObjectKey)
+	drv, drvErr := r.storageDriver()
+	if drvErr != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "object storage unavailable"})
+		return
+	}
+
+	reader, err := drv.Open(c.Request.Context(), obj.ObjectKey)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "media file not found"})
 		return
@@ -500,7 +691,13 @@ func (r *mediaRepository) Presign(c *gin.Context) {
 		return
 	}
 
-	presignedURL, err := r.storageDriver().PresignedGetURL(c.Request.Context(), obj.ObjectKey, time.Duration(ttlSec)*time.Second)
+	drv, drvErr := r.storageDriver()
+	if drvErr != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "object storage unavailable"})
+		return
+	}
+
+	presignedURL, err := drv.PresignedGetURL(c.Request.Context(), obj.ObjectKey, time.Duration(ttlSec)*time.Second)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{
 			"data": gin.H{

@@ -8,6 +8,7 @@ import '../widgets/term_widgets.dart';
 import 'admin_menus_screen.dart';
 import 'class_workspace_screen.dart';
 import 'dashboard_tab.dart';
+import 'lms_classrooms_screen.dart';
 import 'profile_teachers_tab.dart';
 import 'reports_tab.dart';
 import 'schedules_screen.dart';
@@ -117,6 +118,12 @@ class _HomeShellState extends State<HomeShell> {
       headerTitle: 'Data Siswa',
       builder: (key) => StudentsTab(key: ValueKey('stu-$key')),
     );
+    final lmsClassrooms = _ShellDestination(
+      navItem: const KaiNavItem(
+          'Kelas', Icons.menu_book_outlined, Icons.menu_book_rounded),
+      headerTitle: 'Kelas Virtual',
+      builder: (key) => LmsClassroomsTab(key: ValueKey('lms-$key')),
+    );
     final account = _ShellDestination(
       navItem: const KaiNavItem(
           'Akun', Icons.person_outline_rounded, Icons.person_rounded),
@@ -125,17 +132,20 @@ class _HomeShellState extends State<HomeShell> {
           ProfileTeachersTab(key: ValueKey('prof-${apiClient.user?.id}')),
     );
 
+    if (apiClient.isTokenSession) {
+      return [lmsClassrooms, schedules];
+    }
     if (apiClient.isAdminLike) {
       return [dash, workspace, reports, adminMenus, account];
     }
     if (apiClient.isKepsek) {
-      return [dash, schedules, reports, students, account];
+      return [dash, lmsClassrooms, reports, students, account];
     }
     if (apiClient.isSiswa || apiClient.isOrangTua) {
-      return [dash, schedules, reports, account];
+      return [dash, lmsClassrooms, schedules, reports, account];
     }
-    // wali_kelas & guru_mapel
-    return [dash, workspace, reports, schedules, account];
+    // wali_kelas & guru_mapel (workspace stays index 1, reports stays 2, account stays 4)
+    return [dash, workspace, reports, lmsClassrooms, account];
   }
 
   bool get _canExit => appSession.tab.value == 0;
@@ -174,7 +184,13 @@ class _HomeShellState extends State<HomeShell> {
             !apiClient.isSiswa && !apiClient.isOrangTua;
 
         final mainContent = Column(children: [
-          if (tab != 0) _CompactHeader(title: destinations[tab].headerTitle),
+          if (tab != 0 || apiClient.isTokenSession)
+            _CompactHeader(title: destinations[tab].headerTitle),
+          if (apiClient.isTokenSession && apiClient.studentSession != null)
+            _StudentTokenSessionBanner(
+              meta: apiClient.studentSession!,
+              onExit: () => apiClient.logout(),
+            ),
           if (apiClient.isImpersonating)
             SafeArea(
                 top: tab == 0,
@@ -363,22 +379,24 @@ class _CompactHeader extends StatelessWidget {
               ),
             ),
         ]),
-        const SizedBox(height: 10),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          if (school.isNotEmpty)
+        if (!apiClient.isTokenSession) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            if (school.isNotEmpty)
+              _chip(context,
+                  icon: Icons.school_rounded,
+                  text: school,
+                  onTap: canSwitchSchool ? () => pickSchool(context) : null),
             _chip(context,
-                icon: Icons.school_rounded,
-                text: school,
-                onTap: canSwitchSchool ? () => pickSchool(context) : null),
-          _chip(context,
-              icon: Icons.calendar_month_rounded,
-              text: s.yearLabel.isEmpty ? 'Tahun ajaran' : s.yearLabel,
-              onTap: () => pickYear(context)),
-          _chip(context,
-              icon: Icons.layers_rounded,
-              text: sem == null ? 'Semester' : semesterLabel(sem),
-              onTap: () => pickSemester(context)),
-        ]),
+                icon: Icons.calendar_month_rounded,
+                text: s.yearLabel.isEmpty ? 'Tahun ajaran' : s.yearLabel,
+                onTap: () => pickYear(context)),
+            _chip(context,
+                icon: Icons.layers_rounded,
+                text: sem == null ? 'Semester' : semesterLabel(sem),
+                onTap: () => pickSemester(context)),
+          ]),
+        ],
       ]),
     );
   }
@@ -524,6 +542,59 @@ class _ImpersonationBanner extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+class _StudentTokenSessionBanner extends StatelessWidget {
+  const _StudentTokenSessionBanner({
+    required this.meta,
+    required this.onExit,
+  });
+
+  final StudentSessionMeta meta;
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFEEF2FF),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xFFC7D2FE))),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.key_rounded, size: 18, color: AppColors.indigo),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${meta.studentName} · ${meta.sessionTitle}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF312E81),
+                ),
+              ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF312E81),
+                minimumSize: const Size(48, 48),
+              ),
+              onPressed: onExit,
+              child: const Text(
+                'Keluar Sesi',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

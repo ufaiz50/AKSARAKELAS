@@ -1425,6 +1425,383 @@ paths:
       responses:
         '200': { description: Import summary and preview }
 
+  /student-tokens/redeem:
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }]
+      summary: Redeem per-session student access token (XXXXX-XXXXX) for short-lived siswa JWT (NAT-safe rate limited)
+      responses:
+        '200': { description: Short-lived siswa session JWT (no refresh token) }
+        '401': { description: Invalid, expired, or revoked token }
+        '402': { description: School subscription expired }
+        '409': { description: Single-use token already redeemed }
+        '429': { description: Rate limit exceeded (JSON + Retry-After) }
+
+  /student-sessions:
+    get:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List student access sessions scoped by role and school
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create a per-session student access window (class or teaching_assignment scoped)
+      responses:
+        '201': { description: Created }
+
+  /student-sessions/{id}/tokens/generate:
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate hash-only student session tokens and return one-time printable cards (Cache-Control no-store)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '201': { description: Printable one-time cards }
+
+  /student-sessions/{id}/tokens/generate-pdf:
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      produces: [application/pdf]
+      summary: Generate A4 QR code access cards PDF (Cache-Control no-store)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: A4 PDF stream }
+
+  /student-sessions/{id}/tokens:
+    get:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List session token status metadata (token_hint only, never plaintext)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+
+  /student-sessions/{id}/tokens/{student_id}/rotate:
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Rotate single student token (revokes old JWT immediately via Redis+DB)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+        - { in: path, name: student_id, required: true, type: string }
+      responses:
+        '200': { description: New one-time card }
+
+  /student-sessions/{id}/tokens/{student_id}/revoke:
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Revoke single student session token immediately
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+        - { in: path, name: student_id, required: true, type: string }
+      responses:
+        '200': { description: Revoked }
+
+  /student-sessions/{id}/close:
+    post:
+      tags: [student-tokens]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Close student access session and immediately revoke all active tokens
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Closed }
+
+  /lms/classrooms:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List virtual classrooms (teaching assignments) scoped to caller
+      responses:
+        '200': { description: OK }
+
+  /lms/classrooms/{ta_id}:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get virtual classroom details, modules, published materials, and announcements
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not Found }
+
+  /lms/classrooms/{ta_id}/modules:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List classroom modules
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create classroom module
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '201': { description: Created }
+
+  /lms/modules/{id}:
+    put:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update classroom module
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    delete:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete classroom module
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Deleted }
+
+  /lms/classrooms/{ta_id}/materials:
+    post:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create classroom learning material (HTML sanitized via bluemonday)
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '201': { description: Created }
+
+  /lms/materials/{id}:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get learning material (draft/future scheduled hidden with 404 for learners)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not Found }
+    put:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update learning material
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    delete:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete learning material
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Deleted }
+
+  /lms/materials/{id}/progress:
+    post:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Record student viewed/completed progress on a published material
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '201': { description: Recorded }
+
+  /lms/classrooms/{ta_id}/progress:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get material completion progress matrix for classroom
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+
+  /lms/classrooms/{ta_id}/announcements:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List classroom announcements
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create classroom announcement (HTML sanitized)
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '201': { description: Created }
+
+  /lms/announcements/{id}:
+    put:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update classroom announcement
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    delete:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete classroom announcement
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Deleted }
+
+  /lms/classrooms/{ta_id}/assignments:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List classroom assignments
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create assignment with optional rubric validation
+      parameters:
+        - { in: path, name: ta_id, required: true, type: string }
+      responses:
+        '201': { description: Created }
+        '422': { description: Invalid max_score or rubric sum }
+
+  /lms/assignments/{id}:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get assignment detail (with own submission for siswa)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    put:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update assignment
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+    delete:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Delete assignment
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Deleted }
+
+  /lms/assignments/{id}/submissions:
+    post:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Submit or revise student assignment with up to 5 media attachments
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '201': { description: Created }
+        '409': { description: Assignment closed or submission already graded }
+        '422': { description: Past due date and late submissions disallowed }
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List assignment grading queue (staff)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+
+  /lms/submissions/{id}:
+    get:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get single submission (strict anti-IDOR across students and subjects)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not Found }
+
+  /lms/submissions/{id}/grade:
+    put:
+      tags: [lms]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Grade submission or request revision (audited)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Graded }
+        '422': { description: Score out of bounds }
+
+  /lms/attendance/sessions:
+    get:
+      tags: [lms-attendance]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List per-session attendance sheets
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [lms-attendance]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create homeroom_daily or subject_session attendance sheet
+      responses:
+        '201': { description: Created }
+        '409': { description: Duplicate session }
+
+  /lms/attendance/sessions/{id}:
+    get:
+      tags: [lms-attendance]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get attendance session and records (siswa/orang_tua see own/child record only)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: OK }
+
+  /lms/attendance/sessions/{id}/records:
+    put:
+      tags: [lms-attendance]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk upsert attendance statuses for enrolled class students
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses:
+        '200': { description: Saved }
+        '422': { description: Invalid status or non-enrolled student }
+
+  /lms/attendance/summary:
+    get:
+      tags: [lms-attendance]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Deterministic semester attendance summary (homeroom_daily or derived_from_subjects)
+      responses:
+        '200': { description: OK }
+
+  /lms/attendance/sync-report:
+    post:
+      tags: [lms-attendance]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Sync LMS attendance summary to E-Raport attendances honoring 423 Locked finalized reports
+      responses:
+        '200': { description: Synced (returns synced_count, locked_count, locked_student_ids) }
+        '423': { description: Target report card(s) finalized and locked }
+
 
 definitions:
   models.LoginUser:
