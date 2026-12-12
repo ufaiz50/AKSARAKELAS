@@ -218,7 +218,7 @@ export default function AssessmentTypesPage() {
           type="button"
           onClick={openCreate}
           disabled={isSuperAdmin && !selectedSchoolId}
-          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-emerald-700 disabled:opacity-50"
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-[#9A3412] disabled:opacity-50"
         >
           <Plus className="size-4" /> Buat Tipe Penilaian
         </button>
@@ -364,7 +364,7 @@ export default function AssessmentTypesPage() {
                 value={form.name}
                 onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Contoh: Capaian Kurmer PAUD"
-                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-emerald-600"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-[#C2410C]"
               />
             </label>
             <label className="grid gap-1.5 text-sm">
@@ -376,7 +376,7 @@ export default function AssessmentTypesPage() {
                 placeholder="Contoh: foundation_element"
                 pattern="^[a-z][a-z0-9_]{0,39}$"
                 title="Huruf kecil, angka, dan underscore (diawali huruf)"
-                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-[#C2410C]"
               />
             </label>
           </div>
@@ -388,7 +388,7 @@ export default function AssessmentTypesPage() {
               onChange={(e) =>
                 setForm((p) => ({ ...p, input_type: e.target.value as "number" | "select" }))
               }
-              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-emerald-600"
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-[#C2410C]"
             >
               <option value="select">Pilihan Kualitatif (Select / Predikat)</option>
               <option value="number">Angka / Rentang Skor (Number)</option>
@@ -405,7 +405,7 @@ export default function AssessmentTypesPage() {
                   report_layout: e.target.value as AssessmentReportLayout,
                 }))
               }
-              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-emerald-600"
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-[#C2410C]"
             >
               <option value="auto">Otomatis (Berdasarkan Jenis Input)</option>
               <option value="matrix_checklist">
@@ -442,12 +442,12 @@ export default function AssessmentTypesPage() {
                     }
                   }}
                   placeholder="Tambah opsi baru (misal: BB, MB, BSH, BSB)"
-                  className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+                  className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-[#C2410C]"
                 />
                 <button
                   type="button"
                   onClick={addOption}
-                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
                 >
                   <Plus className="size-3.5" /> Tambah Opsi
                 </button>
@@ -462,7 +462,7 @@ export default function AssessmentTypesPage() {
                     <input
                       value={opt}
                       onChange={(e) => updateOption(idx, e.target.value)}
-                      className="min-h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+                      className="min-h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-[#C2410C]"
                     />
                     <button
                       type="button"
@@ -486,7 +486,7 @@ export default function AssessmentTypesPage() {
                   required
                   value={form.min_score}
                   onChange={(e) => setForm((p) => ({ ...p, min_score: e.target.value }))}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-1.5 outline-none focus:border-emerald-600"
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-1.5 outline-none focus:border-[#C2410C]"
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
@@ -497,7 +497,7 @@ export default function AssessmentTypesPage() {
                   required
                   value={form.max_score}
                   onChange={(e) => setForm((p) => ({ ...p, max_score: e.target.value }))}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-1.5 outline-none focus:border-emerald-600"
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-1.5 outline-none focus:border-[#C2410C]"
                 />
               </label>
             </div>
@@ -516,7 +516,7 @@ export default function AssessmentTypesPage() {
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#9A3412] disabled:opacity-50"
             >
               {saveMutation.isPending && <Loader2 className="size-4 animate-spin" />}
               {editing ? "Simpan Perubahan" : "Buat Tipe Penilaian"}

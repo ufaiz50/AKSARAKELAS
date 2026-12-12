@@ -291,31 +291,31 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Clean Academic Header (no gradient slop, no kicker) */}
-      <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+      {/* Warm Editorial Academic Header */}
+      <header className="flex flex-col gap-3 rounded-2xl border border-[#E7DFD3] bg-white px-6 py-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[#1C1917] sm:text-[1.65rem]">
               {schoolProfile?.school_name || schoolProfile?.name || "Aksara Kelas"}
             </h1>
             {schoolJenjang && (
-              <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-800">
+              <span className="rounded-md border border-[#FDBA74] bg-[#FFF3EB] px-2.5 py-0.5 text-xs font-bold text-[#9A3412]">
                 {getJenjangSummary(schoolJenjang)}
               </span>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-[#57534E]">
             {role ? subtitleByRole[role] : "Ringkasan akademik Aksara Kelas."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-lg border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#57534E]">
             {getRoleLabel(role)}
           </span>
           {activeAY && activeSem > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 tabular-nums">
-              <CalendarDays className="size-3.5 text-emerald-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#FDBA74] bg-[#FFF3EB] px-3 py-1.5 text-xs font-bold text-[#9A3412] tabular-nums">
+              <CalendarDays className="size-3.5 text-[#C2410C]" />
               TA {activeAY} · Sem {activeSem} ({activeSem === 1 ? "Ganjil" : "Genap"})
             </span>
           )}
@@ -397,12 +397,12 @@ function DashboardSkeleton() {
     <div className="space-y-5" aria-busy="true" aria-label="Memuat statistik dashboard">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <div key={i} className="h-28 animate-pulse rounded-2xl border border-[#E7DFD3] bg-white" />
         ))}
       </div>
       <div className="grid gap-5 xl:grid-cols-2">
-        <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-        <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        <div className="h-64 animate-pulse rounded-2xl border border-[#E7DFD3] bg-white" />
+        <div className="h-64 animate-pulse rounded-2xl border border-[#E7DFD3] bg-white" />
       </div>
     </div>
   );
@@ -425,50 +425,50 @@ function TodayScheduleWidget({
   );
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+    <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
       <div className="mb-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CalendarClock className="size-4.5 text-indigo-600" />
-          <h2 className="text-base font-bold text-slate-900">
+          <CalendarClock className="size-4.5 text-[#C2410C]" />
+          <h2 className="text-base font-bold text-[#1C1917]">
             {title} ({getDayLabel(today)})
           </h2>
         </div>
         <Link
           href="/schedules"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A3412] hover:text-[#7C2D12]"
         >
           Lihat Jadwal Lengkap <ArrowRight className="size-3.5" />
         </Link>
       </div>
 
       {todayItems.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-500">
+        <div className="rounded-xl border border-dashed border-[#E7DFD3] bg-[#FAF7F2] px-4 py-6 text-center text-sm text-[#78716C]">
           Tidak ada jadwal pelajaran untuk hari {getDayLabel(today)}.
         </div>
       ) : (
-        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+        <div className="divide-y divide-[#F4EDE2] rounded-xl border border-[#E7DFD3]">
           {todayItems.map((item) => (
             <div
               key={item.id}
               className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 tabular-nums shrink-0">
+                <div className="inline-flex items-center gap-1 rounded-lg border border-[#FDBA74] bg-[#FFF3EB] px-2.5 py-1 text-xs font-bold text-[#9A3412] tabular-nums shrink-0">
                   <Clock className="size-3.5" />
                   {formatScheduleClock(item.start_time)}–{formatScheduleClock(item.end_time)}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-slate-900">
+                  <div className="truncate text-sm font-semibold text-[#1C1917]">
                     {subjectLabel(item.teaching_assignment?.subject)}
                   </div>
-                  <div className="truncate text-xs text-slate-500">
+                  <div className="truncate text-xs text-[#78716C]">
                     {item.class?.name ? `${item.class.name} · ` : ""}
                     {item.teacher ? teacherDisplayName(item.teacher) : "-"}
                   </div>
                 </div>
               </div>
               {item.room && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#E7DFD3] bg-[#FAF7F2] px-2 py-0.5 text-xs font-medium text-[#57534E]">
                   <MapPin className="size-3 text-slate-400" />
                   {item.room}
                 </span>
@@ -497,19 +497,19 @@ function SubjectTeacherDashboardView({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-[#E7DFD3] overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500">Rombel Diampu</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">{uniqueClasses}</div>
+          <div className="text-xs font-medium text-[#78716C]">Rombel Diampu</div>
+          <div className="mt-1 text-2xl font-bold text-[#1C1917] tabular-nums">{uniqueClasses}</div>
         </div>
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500">Mata Pelajaran Diampu</div>
-          <div className="mt-1 text-2xl font-bold text-indigo-700 tabular-nums">
+          <div className="text-xs font-medium text-[#78716C]">Mata Pelajaran Diampu</div>
+          <div className="mt-1 text-2xl font-bold text-[#9A3412] tabular-nums">
             {uniqueSubjects}
           </div>
         </div>
         <div className="px-5 py-4">
-          <div className="text-xs font-medium text-slate-500">Total Sesi Mengajar / Pekan</div>
+          <div className="text-xs font-medium text-[#78716C]">Total Sesi Mengajar / Pekan</div>
           <div className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
             {schedules.length}
           </div>
@@ -518,22 +518,22 @@ function SubjectTeacherDashboardView({
 
       <TodayScheduleWidget schedules={schedules} title="Jadwal Mengajar Hari Ini" />
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
         <div className="mb-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Briefcase className="size-4.5 text-emerald-600" />
-            <h2 className="text-base font-bold text-slate-900">Daftar Penugasan Mengajar</h2>
+            <Briefcase className="size-4.5 text-[#C2410C]" />
+            <h2 className="text-base font-bold text-[#1C1917]">Daftar Penugasan Mengajar</h2>
           </div>
           <Link
             href="/grades"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
           >
             Input Penilaian <ArrowRight className="size-3.5" />
           </Link>
         </div>
 
         {assignments.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-sm text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#E7DFD3] bg-[#FAF7F2] px-4 py-8 text-center text-sm text-[#78716C]">
             Belum ada penugasan mengajar aktif pada semester ini. Hubungi Admin Sekolah untuk
             menetapkan penugasan mapel.
           </div>
@@ -542,26 +542,26 @@ function SubjectTeacherDashboardView({
             {assignments.map((ta) => (
               <div
                 key={ta.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-800">
+                    <span className="rounded-md border border-[#FDBA74] bg-[#FFF3EB] px-2 py-0.5 text-xs font-bold text-[#9A3412]">
                       {ta.class?.name ?? "Rombel"}
                     </span>
                     {ta.class?.fase && (
-                      <span className="text-xs font-medium text-slate-500">
+                      <span className="text-xs font-medium text-[#78716C]">
                         Fase {ta.class.fase}
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 text-sm font-bold text-slate-900">
+                  <div className="mt-2 text-sm font-bold text-[#1C1917]">
                     {subjectLabel(ta.subject)}
                   </div>
                 </div>
                 <Link
                   href={`/grades?class_id=${encodeURIComponent(ta.class_id)}`}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A3412] hover:text-[#7C2D12]"
                 >
                   Buka Penilaian Kelas <ArrowRight className="size-3.5" />
                 </Link>
@@ -591,13 +591,13 @@ function StudentDashboardView({
   return (
     <div className="space-y-5">
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">Kelas Aktif</div>
-          <div className="mt-1 text-xl font-bold text-slate-900">
+        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+          <div className="text-xs font-medium text-[#78716C]">Kelas Aktif</div>
+          <div className="mt-1 text-xl font-bold text-[#1C1917]">
             {primaryClass?.name ?? "Belum terdaftar rombel"}
           </div>
           {primaryClass && (
-            <div className="mt-1 text-xs text-slate-600">
+            <div className="mt-1 text-xs text-[#57534E]">
               {primaryClass.grade_level != null ? `Kelas ${primaryClass.grade_level}` : primaryClass.level}
               {primaryClass.fase ? ` · Fase ${primaryClass.fase}` : ""}
               {primaryClass.jurusan ? ` · ${primaryClass.jurusan}` : ""}
@@ -605,26 +605,26 @@ function StudentDashboardView({
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs font-medium text-slate-500">Mata Pelajaran Semester Ini</div>
-          <div className="mt-1 text-xl font-bold text-indigo-700 tabular-nums">
+        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+          <div className="text-xs font-medium text-[#78716C]">Mata Pelajaran Semester Ini</div>
+          <div className="mt-1 text-xl font-bold text-[#9A3412] tabular-nums">
             {assignments.length} Mapel
           </div>
-          <div className="mt-1 text-xs text-slate-500 tabular-nums">
+          <div className="mt-1 text-xs text-[#78716C] tabular-nums">
             {schedules.length} sesi terjadwal per minggu
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E7DFD3] bg-white p-5">
           <div>
-            <div className="text-xs font-medium text-slate-500">Rapor Semester</div>
-            <div className="mt-1 text-sm font-semibold text-slate-800">
+            <div className="text-xs font-medium text-[#78716C]">Rapor Semester</div>
+            <div className="mt-1 text-sm font-semibold text-[#1C1917]">
               Pratinjau &amp; unduh rapor resmi Anda
             </div>
           </div>
           <Link
             href="/reports"
-            className="mt-3 inline-flex min-h-9 w-fit items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            className="mt-3 inline-flex min-h-9 w-fit items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
           >
             Buka Rapor Saya <ArrowRight className="size-3.5" />
           </Link>
@@ -634,18 +634,18 @@ function StudentDashboardView({
       <TodayScheduleWidget schedules={schedules} title="Jadwal Pelajaran Hari Ini" />
 
       {assignments.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3 text-base font-bold text-slate-900">Mata Pelajaran &amp; Guru</h2>
+        <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+          <h2 className="mb-3 text-base font-bold text-[#1C1917]">Mata Pelajaran &amp; Guru</h2>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {assignments.map((ta) => (
               <div
                 key={ta.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3"
+                className="rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3.5 py-3"
               >
-                <div className="text-sm font-semibold text-slate-900">
+                <div className="text-sm font-semibold text-[#1C1917]">
                   {subjectLabel(ta.subject)}
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500">
+                <div className="mt-0.5 text-xs text-[#78716C]">
                   {ta.teacher ? teacherDisplayName(ta.teacher) : "-"}
                 </div>
               </div>
@@ -670,22 +670,22 @@ function ParentDashboardView({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
         <div className="mb-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Link2 className="size-4.5 text-teal-600" />
-            <h2 className="text-base font-bold text-slate-900">Anak Tertaut ({links.length})</h2>
+            <h2 className="text-base font-bold text-[#1C1917]">Anak Tertaut ({links.length})</h2>
           </div>
           <Link
             href="/parent-links"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A3412] hover:text-[#7C2D12]"
           >
             Detail Anak <ArrowRight className="size-3.5" />
           </Link>
         </div>
 
         {links.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-sm text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#E7DFD3] bg-[#FAF7F2] px-4 py-6 text-center text-sm text-[#78716C]">
             Belum ada data anak yang ditautkan ke akun Orang Tua Anda. Hubungi Admin Sekolah.
           </div>
         ) : (
@@ -693,20 +693,20 @@ function ParentDashboardView({
             {links.map((link) => (
               <div
                 key={link.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                className="flex items-center justify-between gap-3 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-4"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-slate-900">
+                  <div className="truncate text-sm font-bold text-[#1C1917]">
                     {link.student?.nama ?? "Siswa"}
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-600">
+                  <div className="mt-0.5 text-xs text-[#57534E]">
                     {link.student?.class?.name ? `Kelas ${link.student.class.name}` : "Belum ada kelas"}
                     {link.student?.nis ? ` · NIS ${link.student.nis}` : ""}
                   </div>
                 </div>
                 <Link
                   href="/reports"
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
                 >
                   Rapor <ArrowRight className="size-3.5" />
                 </Link>
@@ -788,17 +788,17 @@ function AdminOversightDashboardView({
             />
           }
         />
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500">Profil Sekolah</span>
+            <span className="text-xs font-medium text-[#78716C]">Profil Sekolah</span>
             <Link
               href="/school-profile"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A3412] hover:text-[#7C2D12]"
             >
               Lihat <ArrowRight className="size-3" />
             </Link>
           </div>
-          <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
+          <div className="mt-1 text-xl font-bold text-[#1C1917] tabular-nums">
             {profile ? (profile.complete ? "Lengkap" : `${missingCount} Kurang`) : "-"}
           </div>
           {profileItems.length > 0 && (
@@ -822,28 +822,28 @@ function AdminOversightDashboardView({
 
       {/* Analytics Grid */}
       <section className={`grid gap-5 ${isSdSmpSma ? "grid-cols-1" : "xl:grid-cols-2"}`}>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-slate-900">
-            <TrendingUp className="size-4.5 text-indigo-600" /> Tren Rata-rata Nilai per Semester
+        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+          <h2 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-[#1C1917]">
+            <TrendingUp className="size-4.5 text-[#C2410C]" /> Tren Rata-rata Nilai per Semester
           </h2>
           {trends.length > 0 ? (
             <div className="space-y-3.5">
               {trends.slice(-6).map((item) => (
                 <div key={`${item.academic_year}-${item.semester}`}>
-                  <div className="mb-1 flex items-center justify-between text-xs text-slate-700">
+                  <div className="mb-1 flex items-center justify-between text-xs text-[#44403C]">
                     <span className="font-medium">
                       {item.academic_year} · Semester {item.semester}
                       <span className="ml-1.5 text-slate-400 tabular-nums">
                         ({item.count} nilai)
                       </span>
                     </span>
-                    <span className="font-bold text-slate-900 tabular-nums">
+                    <span className="font-bold text-[#1C1917] tabular-nums">
                       {item.avg_final.toFixed(1)}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-100">
                     <div
-                      className="h-2 rounded-full bg-indigo-600"
+                      className="h-2 rounded-full bg-[#C2410C]"
                       style={{ width: `${Math.min(Math.max(item.avg_final, 0), 100)}%` }}
                     />
                   </div>
@@ -851,7 +851,7 @@ function AdminOversightDashboardView({
               ))}
             </div>
           ) : (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-[#78716C]">
               Belum ada data nilai numerik untuk ditampilkan sebagai tren semester.
             </p>
           )}
@@ -861,14 +861,14 @@ function AdminOversightDashboardView({
       </section>
 
       {/* Progress per Rombel */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-base font-bold text-[#1C1917]">
               <CheckCircle2 className="size-4.5 text-emerald-600" /> Progress per Rombel &amp; Wali
               Kelas
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#78716C]">
               {isSdSmpSma
                 ? "Kelengkapan penilaian mata pelajaran, absensi & catatan wali kelas, serta deskripsi capaian tiap rombel."
                 : "Kelengkapan penilaian indikator, foto bukti, kesehatan, absensi & catatan, serta narasi tiap rombel."}
@@ -876,7 +876,7 @@ function AdminOversightDashboardView({
           </div>
           <Link
             href="/reports"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-[#9A3412] transition hover:bg-[#FFEDD5]"
           >
             Buka Cetak Rapor <ArrowRight className="size-3.5" />
           </Link>
@@ -892,12 +892,12 @@ function AdminOversightDashboardView({
               return (
                 <div
                   key={row.class_id}
-                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 transition hover:border-indigo-200 hover:bg-white"
+                  className="rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-4 transition hover:border-[#FDBA74] hover:bg-white"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">
+                        <span className="text-sm font-bold text-[#1C1917]">
                           {row.class_name} {row.level ? `(${row.level})` : ""}
                         </span>
                         <span
@@ -906,9 +906,9 @@ function AdminOversightDashboardView({
                           {badge.label}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-600">
+                      <div className="mt-0.5 text-xs text-[#57534E]">
                         Wali Kelas:{" "}
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-[#1C1917]">
                           {row.homeroom_teacher_name || "Belum ditugaskan"}
                         </span>
                         {" · "}
@@ -920,7 +920,7 @@ function AdminOversightDashboardView({
                         </span>
                       </div>
                     </div>
-                    <span className="shrink-0 text-sm font-bold text-indigo-700 tabular-nums">
+                    <span className="shrink-0 text-sm font-bold text-[#9A3412] tabular-nums">
                       {row.completeness_pct}%
                     </span>
                   </div>
@@ -933,7 +933,7 @@ function AdminOversightDashboardView({
                   </div>
 
                   <div
-                    className={`grid grid-cols-2 gap-1.5 text-[11px] font-medium text-slate-600 tabular-nums ${
+                    className={`grid grid-cols-2 gap-1.5 text-[11px] font-medium text-[#57534E] tabular-nums ${
                       isSdSmpSma ? "sm:grid-cols-3" : "sm:grid-cols-5"
                     }`}
                   >
@@ -961,14 +961,14 @@ function AdminOversightDashboardView({
                   <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                     <Link
                       href="/reports"
-                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#E7DFD3] bg-white px-3 py-1 text-xs font-semibold text-[#44403C] hover:bg-slate-50"
                     >
                       Rapor
                     </Link>
                     {isAdmin && (
                       <Link
                         href={`/grades?class_id=${encodeURIComponent(String(row.class_id))}${termQuerySuffix}`}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#C2410C] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9A3412]"
                       >
                         Buka Penilaian <ArrowRight className="size-3.5" />
                       </Link>
@@ -979,7 +979,7 @@ function AdminOversightDashboardView({
             })}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-[#78716C]">
             Belum ada data kelas/siswa untuk menghitung progress.
           </p>
         )}
@@ -988,7 +988,7 @@ function AdminOversightDashboardView({
       {/* Reminders & Quick Actions */}
       <section className="grid gap-5 lg:grid-cols-2">
         <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-5">
-          <h2 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-slate-900">
+          <h2 className="mb-3.5 inline-flex items-center gap-2 text-base font-bold text-[#1C1917]">
             <ShieldAlert className="size-4.5 text-amber-600" /> Pengingat Pra-Bagi Rapor
           </h2>
           {reminders.length > 0 ? (
@@ -1000,19 +1000,19 @@ function AdminOversightDashboardView({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-slate-900">{rem.title}</span>
+                      <span className="text-sm font-bold text-[#1C1917]">{rem.title}</span>
                       {rem.count > 0 && (
                         <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-900 tabular-nums">
                           {rem.count}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600">{rem.description}</p>
+                    <p className="mt-0.5 text-xs text-[#57534E]">{rem.description}</p>
                   </div>
                   {rem.action_href && (
                     <Link
                       href={rem.action_href}
-                      className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                      className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-[#9A3412] hover:bg-[#FFEDD5]"
                     >
                       {rem.action_label || "Tindak Lanjut"} <ArrowRight className="size-3.5" />
                     </Link>
@@ -1028,10 +1028,10 @@ function AdminOversightDashboardView({
 
           {recommendations.length > 0 && (
             <div className="mt-4 border-t border-amber-200/70 pt-3.5">
-              <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
+              <div className="mb-1.5 text-xs font-bold uppercase tracking-wide text-[#57534E]">
                 Rekomendasi
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-xs font-medium leading-relaxed text-slate-700">
+              <ul className="list-disc space-y-1 pl-5 text-xs font-medium leading-relaxed text-[#44403C]">
                 {recommendations.map((tip) => (
                   <li key={tip}>{tip}</li>
                 ))}
@@ -1040,8 +1040,8 @@ function AdminOversightDashboardView({
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="mb-3.5 text-base font-bold text-slate-900">
+        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+          <h2 className="mb-3.5 text-base font-bold text-[#1C1917]">
             {isAdmin ? "Operasional Akademik" : "Akses Cepat Supervisi"}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -1049,7 +1049,7 @@ function AdminOversightDashboardView({
               href="/teaching-assignments"
               title="Penugasan Guru Mapel"
               description="Pemetaan guru pengampu ke rombel dan mata pelajaran."
-              icon={<Briefcase className="size-4.5 text-indigo-700" />}
+              icon={<Briefcase className="size-4.5 text-[#9A3412]" />}
             />
             <ShortcutCard
               href="/schedules"
@@ -1084,7 +1084,7 @@ function AdminOversightDashboardView({
                 isAdmin ? (
                   <UserCog className="size-4.5 text-sky-700" />
                 ) : (
-                  <ClipboardCheck className="size-4.5 text-indigo-700" />
+                  <ClipboardCheck className="size-4.5 text-[#9A3412]" />
                 )
               }
             />
@@ -1143,7 +1143,7 @@ function HomeroomTeacherView({
           title={isSdSmpSma ? "Nilai Mapel" : "Nilai Indikator"}
           value={`${gradesReady} / ${totalStudents}`}
           subtitle={`${gradesPct}% siswa tuntas nilai`}
-          icon={<BookOpenCheck className="size-4 text-indigo-700" />}
+          icon={<BookOpenCheck className="size-4 text-[#9A3412]" />}
         />
         <MetricTile
           title={isSdSmpSma ? "Absensi & Catatan Wali" : "Kesehatan, Absensi & Catatan"}
@@ -1167,24 +1167,24 @@ function HomeroomTeacherView({
 
       <TodayScheduleWidget schedules={schedules} title="Jadwal Kelas & Mengajar Hari Ini" />
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
-              <ClipboardCheck className="size-4.5 text-indigo-600" /> Siswa Perlu Dilengkapi
+            <h2 className="inline-flex items-center gap-2 text-base font-bold text-[#1C1917]">
+              <ClipboardCheck className="size-4.5 text-[#C2410C]" /> Siswa Perlu Dilengkapi
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#78716C]">
               Klik tombol Lengkapi untuk membuka tab penilaian siswa yang belum terisi.
             </p>
           </div>
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <div className="inline-flex rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-1">
             <button
               type="button"
               onClick={() => onFilterChange("incomplete")}
               className={`min-h-8 rounded-lg px-3 py-1 text-xs font-semibold transition ${
                 checklistFilter === "incomplete"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#C2410C] text-white"
+                  : "text-[#57534E] hover:text-[#1C1917]"
               }`}
             >
               Belum Lengkap ({incompleteRows.length})
@@ -1194,8 +1194,8 @@ function HomeroomTeacherView({
               onClick={() => onFilterChange("all")}
               className={`min-h-8 rounded-lg px-3 py-1 text-xs font-semibold transition ${
                 checklistFilter === "all"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#C2410C] text-white"
+                  : "text-[#57534E] hover:text-[#1C1917]"
               }`}
             >
               Semua ({totalChecklist})
@@ -1219,7 +1219,7 @@ function HomeroomTeacherView({
               </div>
               <Link
                 href="/reports"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
               >
                 Buka Cetak Rapor <ArrowRight className="size-3.5" />
               </Link>
@@ -1237,7 +1237,7 @@ function HomeroomTeacherView({
 
         <div className="mt-4 space-y-2.5">
           {totalChecklist === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-6 text-center text-sm text-slate-500">
+            <div className="rounded-xl border border-dashed border-[#E7DFD3] bg-[#FAF7F2] p-6 text-center text-sm text-[#78716C]">
               Belum ada siswa aktif terdaftar pada kelas ampuan Anda di semester ini.
             </div>
           ) : visibleRows.length === 0 ? (
@@ -1258,18 +1258,18 @@ function HomeroomTeacherView({
               return (
                 <div
                   key={String(student.student_id)}
-                  className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-indigo-200 hover:bg-white sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-3.5 transition hover:border-[#FDBA74] hover:bg-white sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-[#1C1917]">
                         {student.student_name}
                       </span>
-                      <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      <span className="rounded-md border border-[#E7DFD3] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#57534E]">
                         {student.class_name}
                       </span>
                       {student.nisn && (
-                        <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                        <span className="text-[11px] font-medium text-[#78716C] tabular-nums">
                           NISN: {student.nisn}
                         </span>
                       )}
@@ -1324,8 +1324,8 @@ function HomeroomTeacherView({
                     href={targetHref}
                     className={`inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
                       student.complete
-                        ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                        : "bg-indigo-600 text-white hover:bg-indigo-700"
+                        ? "border border-[#E7DFD3] bg-white text-[#44403C] hover:bg-slate-50"
+                        : "bg-[#C2410C] text-white hover:bg-[#9A3412]"
                     }`}
                   >
                     {student.complete ? "Lihat Penilaian" : "Lengkapi"}{" "}
@@ -1386,12 +1386,12 @@ function CapaianDistributionCard({ dist }: { dist?: CapaianDistribution }) {
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5">
+    <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
       <div className="mb-3.5 flex items-center justify-between gap-2">
-        <h2 className="inline-flex items-center gap-2 text-base font-bold text-slate-900">
+        <h2 className="inline-flex items-center gap-2 text-base font-bold text-[#1C1917]">
           <Award className="size-4.5 text-emerald-600" /> Distribusi Capaian (BB / MB / BSH / BSB)
         </h2>
-        <span className="text-xs font-semibold text-slate-500 tabular-nums">
+        <span className="text-xs font-semibold text-[#78716C] tabular-nums">
           {total} entri nilai
         </span>
       </div>
@@ -1424,7 +1424,7 @@ function CapaianDistributionCard({ dist }: { dist?: CapaianDistribution }) {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-[#78716C]">
           Belum ada data capaian BB/MB/BSH/BSB pada semester ini.
         </p>
       )}
@@ -1446,16 +1446,16 @@ function MetricTile({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+    <div className="rounded-2xl border border-[#E7DFD3] bg-white p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500">{title}</span>
+        <span className="text-xs font-medium text-[#78716C]">{title}</span>
         {icon}
       </div>
       <div className="mt-1.5 flex items-baseline gap-1.5">
-        <span className="text-2xl font-bold text-slate-900 tabular-nums">{value}</span>
-        {unit && <span className="text-xs font-semibold text-slate-500">{unit}</span>}
+        <span className="text-2xl font-bold text-[#1C1917] tabular-nums">{value}</span>
+        {unit && <span className="text-xs font-semibold text-[#78716C]">{unit}</span>}
       </div>
-      {subtitle && <div className="mt-1 truncate text-xs text-slate-500">{subtitle}</div>}
+      {subtitle && <div className="mt-1 truncate text-xs text-[#78716C]">{subtitle}</div>}
     </div>
   );
 }
@@ -1474,14 +1474,14 @@ function ShortcutCard({
   return (
     <Link
       href={href}
-      className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 transition hover:border-indigo-200 hover:bg-white"
+      className="group flex items-start gap-3 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-3.5 transition hover:border-[#FDBA74] hover:bg-white"
     >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white">
         {icon}
       </div>
       <div className="min-w-0">
-        <div className="text-sm font-bold text-slate-900 group-hover:text-indigo-700">{title}</div>
-        <div className="mt-0.5 text-xs leading-snug text-slate-600">{description}</div>
+        <div className="text-sm font-bold text-[#1C1917] group-hover:text-[#9A3412]">{title}</div>
+        <div className="mt-0.5 text-xs leading-snug text-[#57534E]">{description}</div>
       </div>
     </Link>
   );

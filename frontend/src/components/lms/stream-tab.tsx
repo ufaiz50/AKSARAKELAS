@@ -168,7 +168,7 @@ export function StreamTab({
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
           >
             <Plus className="size-4" />
             Buat Pengumuman
@@ -196,7 +196,7 @@ export function StreamTab({
               className={`rounded-2xl border p-5 transition ${
                 item.is_pinned
                   ? "border-indigo-200 bg-indigo-50/40"
-                  : "border-slate-200 bg-white"
+                  : "border-[#E7DFD3] bg-white"
               }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -222,7 +222,7 @@ export function StreamTab({
                       onClick={() => pinMutation.mutate(item)}
                       disabled={pinMutation.isPending}
                       title={item.is_pinned ? "Lepas sematan" : "Sematkan di atas"}
-                      className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-700"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-700"
                     >
                       {item.is_pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
                     </button>
@@ -230,7 +230,7 @@ export function StreamTab({
                       type="button"
                       onClick={() => openEdit(item)}
                       title="Edit pengumuman"
-                      className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-emerald-700"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 transition hover:bg-slate-50 hover:text-[#9A3412]"
                     >
                       <Edit3 className="size-3.5" />
                     </button>
@@ -243,7 +243,7 @@ export function StreamTab({
                       }}
                       disabled={deleteMutation.isPending}
                       title="Hapus pengumuman"
-                      className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
@@ -256,7 +256,7 @@ export function StreamTab({
               </div>
 
               {item.media_object_id && (
-                <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
+                <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#E7DFD3] bg-white px-3.5 py-2.5">
                   <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-700">
                     <Paperclip className="size-4 shrink-0 text-emerald-700" />
                     <span className="truncate">Lampiran Pengumuman</span>
@@ -265,7 +265,7 @@ export function StreamTab({
                     type="button"
                     disabled={downloadingId === item.media_object_id}
                     onClick={() => void handleDownload(item.media_object_id!, item.title)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-[#FFEDD5] disabled:opacity-60"
                   >
                     {downloadingId === item.media_object_id ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -288,7 +288,7 @@ export function StreamTab({
           aria-modal="true"
           aria-labelledby="announcement-modal-title"
         >
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="w-full max-w-xl rounded-2xl border border-[#E7DFD3] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 id="announcement-modal-title" className="text-base font-bold text-slate-900">
                 {editing ? "Edit Pengumuman" : "Buat Pengumuman Baru"}
@@ -363,7 +363,7 @@ export function StreamTab({
                       Hapus
                     </button>
                   )}
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-[#FFEDD5]">
                     {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
                     <span>{uploading ? "Mengunggah..." : "Pilih Berkas"}</span>
                     <input
@@ -385,7 +385,7 @@ export function StreamTab({
                   type="checkbox"
                   checked={isPinned}
                   onChange={(e) => setIsPinned(e.target.checked)}
-                  className="size-4 rounded border-slate-300 accent-emerald-700"
+                  className="size-4 rounded border-slate-300 accent-[#C2410C]"
                 />
                 Sematkan pengumuman ini di bagian atas stream kelas
               </label>
@@ -401,7 +401,7 @@ export function StreamTab({
                 <button
                   type="submit"
                   disabled={saveMutation.isPending || uploading}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                 >
                   {saveMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
                   {editing ? "Simpan Perubahan" : "Terbitkan"}

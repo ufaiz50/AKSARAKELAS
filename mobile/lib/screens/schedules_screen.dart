@@ -400,9 +400,9 @@ class _ParentChildTile extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
+              color: AppColors.terracottaSoft,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFA7F3D0)),
+              border: Border.all(color: AppColors.terracottaBorder),
             ),
             child: const Icon(Icons.school_rounded,
                 color: AppColors.emeraldDark, size: 22),

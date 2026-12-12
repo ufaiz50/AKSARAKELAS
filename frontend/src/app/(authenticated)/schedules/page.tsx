@@ -606,7 +606,7 @@ export default function SchedulesPage() {
               <section
                 key={day.value}
                 className={`flex flex-col overflow-hidden rounded-2xl border bg-white ${
-                  isToday ? "border-emerald-300 ring-1 ring-emerald-100" : "border-slate-200"
+                  isToday ? "border-emerald-300 ring-1 ring-[#FED7AA]" : "border-slate-200"
                 }`}
               >
                 <div
@@ -619,7 +619,7 @@ export default function SchedulesPage() {
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-bold text-slate-900">{day.label}</h2>
                     {isToday && (
-                      <span className="rounded-md bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      <span className="rounded-md bg-[#C2410C] px-1.5 py-0.5 text-[10px] font-bold text-white">
                         Hari Ini
                       </span>
                     )}

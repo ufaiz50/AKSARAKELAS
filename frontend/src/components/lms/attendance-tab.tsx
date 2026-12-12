@@ -53,7 +53,7 @@ const STATUS_OPTIONS: Array<{
     value: "hadir",
     short: "H",
     label: "Hadir",
-    activeCls: "border-emerald-600 bg-emerald-600 text-white",
+    activeCls: "border-emerald-700 bg-emerald-700 text-white",
   },
   {
     value: "sakit",
@@ -377,7 +377,7 @@ export function AttendanceTab({
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
             >
               <Plus className="size-4" />
               Buat Sesi Presensi
@@ -393,7 +393,7 @@ export function AttendanceTab({
             {sessionsQuery.isLoading ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((n) => (
-                  <div key={n} className="h-16 animate-pulse rounded-xl border border-slate-200 bg-white" />
+                  <div key={n} className="h-16 animate-pulse rounded-xl border border-[#E7DFD3] bg-white" />
                 ))}
               </div>
             ) : sessions.length === 0 ? (
@@ -417,7 +417,7 @@ export function AttendanceTab({
                     className={`w-full rounded-xl border p-3.5 text-left transition ${
                       active
                         ? "border-emerald-300 bg-emerald-50/60"
-                        : "border-slate-200 bg-white hover:border-slate-300"
+                        : "border-[#E7DFD3] bg-white hover:border-slate-300"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -448,16 +448,16 @@ export function AttendanceTab({
           {/* Right: Attendance Matrix or Personal Learner Rows */}
           <div className="lg:col-span-8">
             {!activeSessionId ? (
-              <div className="flex min-h-56 items-center justify-center rounded-2xl border border-slate-200 bg-white p-6 text-xs text-slate-500">
+              <div className="flex min-h-56 items-center justify-center rounded-2xl border border-[#E7DFD3] bg-white p-6 text-xs text-slate-500">
                 Pilih sesi presensi di sebelah kiri.
               </div>
             ) : sessionDetailQuery.isLoading ? (
-              <div className="flex min-h-56 items-center justify-center rounded-2xl border border-slate-200 bg-white p-6 text-xs text-slate-500">
-                <Loader2 className="mr-2 size-4 animate-spin text-emerald-700" />
+              <div className="flex min-h-56 items-center justify-center rounded-2xl border border-[#E7DFD3] bg-white p-6 text-xs text-slate-500">
+                <Loader2 className="mr-2 size-4 animate-spin text-[#C2410C]" />
                 Memuat daftar kehadiran...
               </div>
             ) : isLearner ? (
-              <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
                 <h3 className="text-sm font-bold text-slate-900">
                   Kehadiran Anda ·{" "}
                   {formatIndoDate(sessionDetailQuery.data?.session.session_date)}
@@ -483,7 +483,7 @@ export function AttendanceTab({
                         </div>
                         <span
                           className={`rounded-lg border px-2.5 py-1 text-xs font-bold uppercase ${
-                            STATUS_BADGE[rec.status] ?? "border-slate-200 bg-white text-slate-700"
+                            STATUS_BADGE[rec.status] ?? "border-[#E7DFD3] bg-white text-slate-700"
                           }`}
                         >
                           {rec.status}
@@ -494,7 +494,7 @@ export function AttendanceTab({
                 )}
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
                   <div>
                     <p className="text-sm font-bold text-slate-900">
@@ -520,7 +520,7 @@ export function AttendanceTab({
                         type="button"
                         disabled={saveRecordsMutation.isPending}
                         onClick={() => saveRecordsMutation.mutate()}
-                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                       >
                         {saveRecordsMutation.isPending ? (
                           <Loader2 className="size-3.5 animate-spin" />
@@ -535,7 +535,7 @@ export function AttendanceTab({
 
                 <div className="max-h-[540px] overflow-x-auto overflow-y-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 text-[11px] font-bold uppercase tracking-wider text-slate-500 backdrop-blur">
+                    <thead className="sticky top-0 z-10 border-b border-[#E7DFD3] bg-white/95 text-[11px] font-bold uppercase tracking-wider text-slate-500 backdrop-blur">
                       <tr>
                         <th className="px-4 py-3">Siswa</th>
                         <th className="px-4 py-3">Status (H / S / I / A)</th>
@@ -577,7 +577,7 @@ export function AttendanceTab({
                                       className={`inline-flex size-9 items-center justify-center rounded-lg border text-xs font-bold transition ${
                                         selected
                                           ? opt.activeCls
-                                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                          : "border-[#E7DFD3] bg-white text-slate-600 hover:bg-slate-50"
                                       }`}
                                     >
                                       {opt.short}
@@ -598,7 +598,7 @@ export function AttendanceTab({
                                   }))
                                 }
                                 placeholder="Keterangan..."
-                                className="h-9 w-full min-w-[140px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs disabled:bg-slate-50"
+                                className="h-9 w-full min-w-[140px] rounded-lg border border-[#E7DFD3] bg-white px-2.5 text-xs disabled:bg-slate-50"
                               />
                             </td>
                           </tr>
@@ -614,7 +614,7 @@ export function AttendanceTab({
       ) : (
         /* Summary & 423-Safe Sync to E-Raport */
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E7DFD3] bg-white p-4">
             <div className="flex flex-wrap items-center gap-3">
               <label className="text-xs font-semibold text-slate-700">Sumber Rekap:</label>
               <select
@@ -636,7 +636,7 @@ export function AttendanceTab({
                 type="button"
                 disabled={syncReportMutation.isPending}
                 onClick={() => syncReportMutation.mutate()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412] disabled:opacity-60"
               >
                 {syncReportMutation.isPending ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -681,7 +681,7 @@ export function AttendanceTab({
             </div>
           )}
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 border-b border-slate-200 bg-slate-50/95 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -766,7 +766,7 @@ export function AttendanceTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="w-full max-w-md rounded-2xl border border-[#E7DFD3] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 className="text-base font-bold text-slate-900">Buat Sesi Presensi</h3>
               <button
@@ -848,7 +848,7 @@ export function AttendanceTab({
                 <button
                   type="submit"
                   disabled={createSessionMutation.isPending}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                 >
                   {createSessionMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
                   Buat Sesi

@@ -177,12 +177,12 @@ class _OptionSheetState extends State<_OptionSheet> {
                             margin: const EdgeInsets.only(bottom: 6),
                             decoration: BoxDecoration(
                               color: o.id == widget.selectedId
-                                  ? const Color(0xFFECFDF5)
+                                  ? AppColors.terracottaSoft
                                   : AppColors.slate50,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                   color: o.id == widget.selectedId
-                                      ? const Color(0xFFA7F3D0)
+                                      ? AppColors.terracottaBorder
                                       : AppColors.slate200),
                             ),
                             child: ListTile(

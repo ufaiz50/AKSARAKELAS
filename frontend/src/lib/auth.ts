@@ -57,13 +57,13 @@ export const ROLE_LABELS: Record<CanonicalRole, string> = {
 };
 
 export const ROLE_BADGE_STYLES: Record<CanonicalRole, string> = {
-  super_admin: "bg-slate-900 text-white border-slate-900",
-  admin: "bg-indigo-50 text-indigo-800 border-indigo-200",
-  kepsek: "bg-amber-50 text-amber-900 border-amber-200",
-  wali_kelas: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  guru_mapel: "bg-sky-50 text-sky-800 border-sky-200",
-  siswa: "bg-violet-50 text-violet-800 border-violet-200",
-  orang_tua: "bg-teal-50 text-teal-800 border-teal-200",
+  super_admin: "bg-[#1C1917] text-[#FAF7F2] border-[#1C1917]",
+  admin: "bg-[#FFF3EB] text-[#9A3412] border-[#FDBA74]",
+  kepsek: "bg-amber-50 text-amber-900 border-amber-300",
+  wali_kelas: "bg-orange-50 text-orange-900 border-orange-200",
+  guru_mapel: "bg-stone-100 text-stone-800 border-stone-300",
+  siswa: "bg-sky-50 text-sky-900 border-sky-200",
+  orang_tua: "bg-[#F4EDE2] text-[#57534E] border-[#DDD2C2]",
 };
 
 export function normalizeRole(role?: string | null): CanonicalRole | null {
@@ -117,6 +117,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   admin: [
     "/dashboard",
     "/kelas",
+    "/cbt",
     "/students",
     "/classes",
     "/teaching-assignments",
@@ -138,6 +139,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   kepsek: [
     "/dashboard",
     "/kelas",
+    "/cbt",
     "/students",
     "/classes",
     "/teaching-assignments",
@@ -149,6 +151,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   wali_kelas: [
     "/dashboard",
     "/kelas",
+    "/cbt",
     "/students",
     "/teaching-assignments",
     "/schedules",
@@ -159,6 +162,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   guru_mapel: [
     "/dashboard",
     "/kelas",
+    "/cbt",
     "/students",
     "/teaching-assignments",
     "/schedules",
@@ -166,8 +170,8 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
     "/reports",
     "/profile",
   ],
-  siswa: ["/dashboard", "/kelas", "/schedules", "/reports", "/profile"],
-  orang_tua: ["/dashboard", "/kelas", "/schedules", "/parent-links", "/reports", "/profile"],
+  siswa: ["/dashboard", "/kelas", "/cbt", "/schedules", "/reports", "/profile"],
+  orang_tua: ["/dashboard", "/kelas", "/cbt", "/schedules", "/parent-links", "/reports", "/profile"],
 };
 
 export function canAccessPath(role: string | null | undefined, pathname: string): boolean {
@@ -189,6 +193,8 @@ export type AuthClaims = {
   student_id?: string;
   session_id?: string;
   token_scope?: string;
+  target_entity_type?: string;
+  target_entity_id?: string;
 };
 
 export type StoredStudentSession = {
@@ -201,6 +207,9 @@ export type StoredStudentSession = {
   sessionId: string;
   sessionTitle: string;
   sessionType: string;
+  targetEntityType?: string | null;
+  targetEntityId?: string | null;
+  tokenScope?: string | null;
   teachingAssignmentId?: string | null;
   expiresAt: string;
   isTokenSession: true;
@@ -315,6 +324,9 @@ export const auth = {
         sessionId: parsed.sessionId,
         sessionTitle: parsed.sessionTitle || "Sesi Belajar",
         sessionType: parsed.sessionType || "lms_class",
+        targetEntityType: parsed.targetEntityType ?? null,
+        targetEntityId: parsed.targetEntityId ?? null,
+        tokenScope: parsed.tokenScope ?? parsed.sessionType ?? null,
         teachingAssignmentId: parsed.teachingAssignmentId ?? null,
         expiresAt: parsed.expiresAt || "",
         isTokenSession: true,
@@ -329,6 +341,29 @@ export const auth = {
       return true;
     }
     return Boolean(this.getStudentSession()?.isTokenSession);
+  },
+  isCbtExamSession(): boolean {
+    const claims = this.getClaims();
+    const scope = claims?.token_scope?.trim().toLowerCase();
+    if (scope === "cbt_exam") {
+      return true;
+    }
+    const sess = this.getStudentSession();
+    return (
+      sess?.sessionType?.trim().toLowerCase() === "cbt_exam" ||
+      sess?.tokenScope?.trim().toLowerCase() === "cbt_exam"
+    );
+  },
+  getCbtTargetExamId(): string | null {
+    const claims = this.getClaims();
+    if (claims?.target_entity_id && claims.target_entity_id.trim()) {
+      return claims.target_entity_id.trim();
+    }
+    const sess = this.getStudentSession();
+    if (sess?.targetEntityId && sess.targetEntityId.trim()) {
+      return sess.targetEntityId.trim();
+    }
+    return null;
   },
   getStudentId(): string | null {
     return this.getClaims()?.student_id ?? this.getStudentSession()?.studentId ?? null;

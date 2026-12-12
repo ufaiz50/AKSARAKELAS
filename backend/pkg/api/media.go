@@ -112,7 +112,8 @@ func isAllowedMediaScope(scope string) bool {
 		models.MediaScopeUserAvatar,
 		models.MediaScopeEvidence,
 		models.MediaScopeLMSMaterial,
-		models.MediaScopeAssignment:
+		models.MediaScopeAssignment,
+		models.MediaScopeCBTQuestion:
 		return true
 	default:
 		return false
@@ -131,7 +132,7 @@ func canUploadMediaScope(role, scope string) bool {
 		return role == auth.RoleWaliKelas || role == auth.LegacyRoleGuru
 	case models.MediaScopeUserAvatar:
 		return auth.IsValidRole(role) || role == auth.LegacyRoleGuru
-	case models.MediaScopeEvidence, models.MediaScopeLMSMaterial:
+	case models.MediaScopeEvidence, models.MediaScopeLMSMaterial, models.MediaScopeCBTQuestion:
 		return auth.IsTeacherRole(role)
 	case models.MediaScopeAssignment:
 		return auth.IsTeacherRole(role) || role == auth.RoleSiswa
@@ -366,6 +367,14 @@ func (r *mediaRepository) Upload(c *gin.Context) {
 		c.JSON(errStatus, gin.H{"error": errMsg})
 		return
 	}
+	if scope == models.MediaScopeCBTQuestion {
+		switch canonicalMIME {
+		case "image/jpeg", "image/png", "image/webp":
+		default:
+			c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "cbt_question_media only allows JPEG, PNG, or WEBP images"})
+			return
+		}
+	}
 
 	sum := sha256.Sum256(raw)
 	hashHex := hex.EncodeToString(sum[:])
@@ -480,6 +489,29 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 		return true
 	}
 
+	// F3-SEC-01: Strict cbt_exam token-session media isolation.
+	// Allow ONLY school_logo OR cbt_question_media bound to a question in actor.TargetEntityID exam.
+	if strings.EqualFold(strings.TrimSpace(actor.TokenScope), models.SessionTypeCBTExam) {
+		if obj.Scope == models.MediaScopeSchoolLogo {
+			return true
+		}
+		if obj.Scope == models.MediaScopeCBTQuestion &&
+			strings.EqualFold(strings.TrimSpace(obj.OwnerEntityType), "cbt_question") &&
+			obj.OwnerEntityID != nil && strings.TrimSpace(*obj.OwnerEntityID) != "" &&
+			strings.TrimSpace(actor.TargetEntityID) != "" {
+			var eq models.CBTExamQuestion
+			if err := db.Where(
+				"school_id = ? AND exam_id = ? AND question_id = ?",
+				obj.SchoolID,
+				strings.TrimSpace(actor.TargetEntityID),
+				strings.TrimSpace(*obj.OwnerEntityID),
+			).First(&eq).Error(); err == nil && eq.ID != "" {
+				return true
+			}
+		}
+		return false
+	}
+
 	// School logo is readable by any authenticated member of the same school.
 	// Sensitive signing/template assets (school_stamp, headmaster_sign, cover_docx)
 	// are restricted to super_admin, admin, kepsek (above) and wali_kelas.
@@ -553,6 +585,40 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 			return true
 		case "assignment_submission":
 			return canAccessAssignmentSubmissionByID(db, actor, obj.SchoolID, ownerID)
+		case "cbt_question":
+			if auth.IsTeacherRole(actor.Role) {
+				return true
+			}
+			if actor.Role == auth.RoleSiswa || actor.Role == auth.RoleOrangTua {
+				now := cbtNow().UTC()
+				var eqs []models.CBTExamQuestion
+				if err := db.Model(&models.CBTExamQuestion{}).
+					Where("school_id = ? AND question_id = ?", obj.SchoolID, ownerID).
+					Find(&eqs).Error; err != nil || len(eqs) == 0 {
+					return false
+				}
+				for _, eq := range eqs {
+					var exam models.CBTExam
+					if err := db.Where("id = ? AND school_id = ?", eq.ExamID, obj.SchoolID).First(&exam).Error(); err != nil {
+						continue
+					}
+					if exam.Status != models.CBTExamStatusPublished && exam.Status != models.CBTExamStatusClosed {
+						continue
+					}
+					// F3-AUD-05: Block pre-open access to cbt_question_media for siswa/orang_tua.
+					if exam.Status == models.CBTExamStatusPublished && now.Before(exam.OpensAt) {
+						continue
+					}
+					// F3-AUD-05: During active exam window of token-gated exams, require cbt_exam session token.
+					if exam.RequireSessionToken && exam.Status == models.CBTExamStatusPublished && !now.After(exam.ClosesAt) {
+						continue
+					}
+					if allowed, _, err := CanAccessTeachingAssignment(db, actor, exam.TeachingAssignmentID); err == nil && allowed {
+						return true
+					}
+				}
+			}
+			return false
 		}
 	}
 

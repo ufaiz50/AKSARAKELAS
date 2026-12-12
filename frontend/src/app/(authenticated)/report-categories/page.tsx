@@ -212,7 +212,7 @@ export default function ReportCategoriesPage() {
           aria-expanded={hasChildren ? isOpen : undefined}
           className={`flex w-full items-center gap-2.5 border-b border-slate-100 px-3 py-2.5 text-left transition-colors duration-150 ${
             isRoot
-              ? "bg-emerald-50/50 hover:bg-emerald-50"
+              ? "bg-emerald-50/50 hover:bg-[#FFF3EB]"
               : isSubElement
                 ? "bg-indigo-50/30 hover:bg-indigo-50/70"
                 : "bg-white hover:bg-slate-50"
@@ -230,7 +230,7 @@ export default function ReportCategoriesPage() {
           )}
 
           {isRoot && (
-            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-[11px] font-bold text-white">
+            <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#C2410C] text-[11px] font-bold text-white">
               {node.order_no ?? orderIndex + 1}
             </span>
           )}
@@ -300,7 +300,7 @@ export default function ReportCategoriesPage() {
             type="button"
             onClick={openCreate}
             disabled={isSuperAdmin && !selectedSchoolId}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-[#9A3412] disabled:opacity-50"
           >
             <Plus className="size-4" /> Tambah Kategori Rapor
           </button>
@@ -329,7 +329,7 @@ export default function ReportCategoriesPage() {
                     key={item.id}
                     className={`rounded-xl border p-3.5 transition duration-150 ${
                       isSelected
-                        ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-200"
+                        ? "border-[#C2410C] bg-[#FFF3EB] ring-1 ring-[#FDBA74]"
                         : "border-slate-200 bg-white hover:border-indigo-200 hover:bg-slate-50/70"
                     }`}
                   >
@@ -423,7 +423,7 @@ export default function ReportCategoriesPage() {
                 </div>
               ) : roots.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-14 text-center">
-                  <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600">
+                  <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-emerald-100 text-[#C2410C]">
                     <BookOpenCheck className="size-6" />
                   </div>
                   <p className="max-w-md text-sm leading-relaxed text-slate-600">
@@ -460,7 +460,7 @@ export default function ReportCategoriesPage() {
               value={form.code}
               onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
               placeholder="Contoh: kokurikuler"
-              className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
+              className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-[#C2410C]"
             />
           </label>
           <label className="grid gap-1.5 text-sm">
@@ -470,7 +470,7 @@ export default function ReportCategoriesPage() {
               value={form.name}
               onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
               placeholder="Contoh: Elemen Kokurikuler"
-              className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-emerald-600"
+              className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-[#C2410C]"
             />
           </label>
 
@@ -487,7 +487,7 @@ export default function ReportCategoriesPage() {
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#9A3412] disabled:opacity-50"
             >
               {saveMutation.isPending && <Loader2 className="size-4 animate-spin" />}
               {editing ? "Simpan Perubahan" : "Tambah Kategori Rapor"}

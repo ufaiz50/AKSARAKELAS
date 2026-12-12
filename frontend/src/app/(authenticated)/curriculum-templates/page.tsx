@@ -276,7 +276,7 @@ export default function CurriculumTemplatesPage() {
           type="button"
           onClick={openCreate}
           disabled={isSuperAdmin && !selectedSchoolId}
-          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-emerald-700 disabled:opacity-50"
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-[#9A3412] disabled:opacity-50"
         >
           <Plus className="size-4" /> Buat Template Kurikulum
         </button>
@@ -458,7 +458,7 @@ export default function CurriculumTemplatesPage() {
                 value={form.code}
                 onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
                 placeholder="Contoh: KURMER-TK-A"
-                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-emerald-600"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-[#C2410C]"
               />
             </label>
             <label className="grid gap-1.5 text-sm">
@@ -468,7 +468,7 @@ export default function CurriculumTemplatesPage() {
                 value={form.version}
                 onChange={(e) => setForm((p) => ({ ...p, version: e.target.value }))}
                 placeholder="Contoh: 1.0"
-                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#C2410C]"
               />
             </label>
           </div>
@@ -480,7 +480,7 @@ export default function CurriculumTemplatesPage() {
               value={form.name}
               onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
               placeholder="Contoh: Kurikulum Merdeka Fase Pondasi TK"
-              className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+              className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#C2410C]"
             />
           </label>
 
@@ -492,7 +492,7 @@ export default function CurriculumTemplatesPage() {
                 value={form.phase}
                 onChange={(e) => setForm((p) => ({ ...p, phase: e.target.value }))}
                 placeholder="Contoh: pondasi"
-                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#C2410C]"
               />
             </label>
             <label className="grid gap-1.5 text-sm">
@@ -501,7 +501,7 @@ export default function CurriculumTemplatesPage() {
                 value={form.source}
                 onChange={(e) => setForm((p) => ({ ...p, source: e.target.value }))}
                 placeholder="Contoh: Kemendikbudristek / KOSP"
-                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                className="min-h-11 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#C2410C]"
               />
             </label>
           </div>
@@ -519,7 +519,7 @@ export default function CurriculumTemplatesPage() {
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#9A3412] disabled:opacity-50"
             >
               {saveMutation.isPending && <Loader2 className="size-4 animate-spin" />}
               {editing ? "Simpan Perubahan" : "Buat Template"}

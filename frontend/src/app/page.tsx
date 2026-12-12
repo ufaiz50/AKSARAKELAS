@@ -7,20 +7,33 @@ import { auth } from "@/lib/auth";
 import { trySilentRefresh } from "@/lib/api/client";
 import {
   ArrowRight,
-  BookOpenCheck,
-  Check,
-  ClipboardList,
-  GraduationCap,
-  Heart,
-  PlayCircle,
-  Users,
+  BookOpen,
+  Calculator,
+  CheckCircle2,
+  KeyRound,
+  ShieldCheck,
 } from "lucide-react";
 
-const indicators = [
-  { label: "Nilai agama dan budi pekerti", value: "BSH", tone: "bg-sky-50 text-sky-700 ring-sky-200" },
-  { label: "Jati diri dan kemandirian", value: "BSB", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  { label: "Dasar-dasar literasi", value: "MB", tone: "bg-amber-50 text-amber-700 ring-amber-200" },
-];
+const SAMPLE_SUBJECTS = [
+  {
+    mapel: "Matematika",
+    desc: "Menguasai persamaan linear & penalaran aljabar Fase D",
+    score: "90",
+    badge: "Tuntas",
+  },
+  {
+    mapel: "Bahasa Indonesia",
+    desc: "Sangat baik menyusun teks eksplanasi dan diskusi kritis",
+    score: "92",
+    badge: "Tuntas",
+  },
+  {
+    mapel: "Ilmu Pengetahuan Alam",
+    desc: "Terampil merancang percobaan ilmiah & analisis data",
+    score: "87",
+    badge: "Tuntas",
+  },
+] as const;
 
 const emptySubscribe = () => () => {};
 const getClientSnapshot = () => true;
@@ -53,87 +66,221 @@ export default function HomePage() {
   if (!mounted) return null;
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#fafbf9] font-sans text-slate-800 selection:bg-emerald-100 selection:text-emerald-950">
-      <header className="relative z-10 border-b border-slate-200/80 bg-white/90">
-        <div className="mx-auto flex h-[68px] max-w-6xl items-center justify-between px-5 sm:px-8">
+    <div className="min-h-screen overflow-hidden bg-[#FAF7F2] font-sans text-[#1C1917] selection:bg-[#FFEDD5] selection:text-[#7C2D12]">
+      <header className="relative z-10 border-b border-[#E7DFD3] bg-[#FAF7F2]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5" aria-label="Aksara Kelas beranda">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-800 text-white"><GraduationCap className="size-5" /></span>
-            <span className="text-lg font-bold tracking-tight text-slate-900">Aksara Kelas</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.svg"
+              alt="Aksara Kelas"
+              className="size-9 rounded-xl object-contain"
+            />
+            <div>
+              <span className="block font-display text-lg font-bold leading-none tracking-tight text-[#1C1917]">
+                Aksara Kelas
+              </span>
+              <span className="mt-0.5 block text-[11px] font-semibold text-[#9A3412]">
+                LMS &amp; E-Raport SD · SMP · SMA
+              </span>
+            </div>
           </Link>
-          <Link href="/login" className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">Masuk</Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/join"
+              className="hidden rounded-xl border border-[#E7DFD3] bg-white px-4 py-2 text-xs font-semibold text-[#57534E] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412] sm:inline-flex sm:text-sm"
+            >
+              Token Siswa
+            </Link>
+            <Link
+              href="/login"
+              className="rounded-xl bg-[#C2410C] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#9A3412]"
+            >
+              Masuk
+            </Link>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
         <section className="mx-auto mb-14 max-w-3xl text-center sm:mb-16">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-emerald-900 sm:text-sm">
-            <span className="size-2 rounded-full bg-emerald-700" />
-            RAPOR PAUD · KURIKULUM MERDEKA FASE PONDASI
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#FDBA74] bg-[#FFF3EB] px-4 py-1.5 text-xs font-bold tracking-wide text-[#9A3412]">
+            <span className="size-2 rounded-full bg-[#C2410C]" />
+            KURIKULUM MERDEKA FASE A–F · SD, SMP &amp; SMA
           </div>
-          <h1 className="text-4xl font-bold leading-[1.12] tracking-tight text-slate-900 sm:text-5xl md:text-[3.6rem]">
-            Catat tumbuh kembang anak,
-            <span className="mt-1 block text-emerald-700">dengan lebih bermakna.</span>
+          <h1 className="font-display text-4xl font-semibold leading-[1.1] tracking-tight text-[#1C1917] sm:text-5xl md:text-[3.5rem]">
+            Ruang Belajar Hangat,
+            <span className="mt-1 block text-[#C2410C]">E-Raport Presisi.</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
-            Kelola observasi, penilaian, dan narasi perkembangan dalam satu alur yang rapi. Lebih banyak waktu untuk mendampingi setiap anak.
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#57534E] sm:text-lg sm:leading-8">
+            Satukan kelas virtual, tugas, ujian CBT aman, buku nilai berbobot, dan cetak rapor
+            resmi Kurikulum Merdeka dalam satu ruang kerja yang nyaman untuk guru, siswa, dan orang
+            tua.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/login" className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:bg-emerald-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:text-base">
-              Masuk ke Aksara Kelas <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+            <Link
+              href="/login"
+              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-[#C2410C]/20 transition hover:-translate-y-0.5 hover:bg-[#9A3412] sm:text-base"
+            >
+              Masuk ke Aksara Kelas
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
             </Link>
-            <Link href="/promo" className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-6 py-3 text-sm font-semibold text-indigo-800 shadow-sm ring-1 ring-indigo-100 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:text-base">
-              🎬 Tonton Video Demo &amp; Showcase <PlayCircle className="size-4 transition-transform group-hover:scale-110" />
+            <Link
+              href="/join"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#FDBA74] bg-white px-6 py-3 text-sm font-bold text-[#9A3412] shadow-xs transition hover:-translate-y-0.5 hover:bg-[#FFF3EB] sm:text-base"
+            >
+              <KeyRound className="size-4" />
+              Masuk Siswa via Token Sesi
             </Link>
           </div>
-          <p className="mt-3 text-xs text-slate-500">Ruang kerja guru dan sekolah yang aman dan terstruktur</p>
         </section>
 
-        <section aria-label="Pratinjau dashboard Aksara Kelas" className="relative mx-auto max-w-5xl">
-          <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-emerald-100/80 via-slate-100 to-indigo-100/70 blur-2xl" />
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_70px_-32px_rgba(15,23,42,0.28)] sm:rounded-3xl">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-              <div className="flex items-center gap-2.5"><div className="flex size-8 items-center justify-center rounded-lg bg-emerald-800 text-white"><GraduationCap className="size-4" /></div><div><p className="text-xs font-bold text-slate-900 sm:text-sm">Aksara Kelas <span className="font-normal text-slate-500">/ Dashboard</span></p><p className="hidden text-[11px] text-slate-500 sm:block">TK Tunas Harapan · Semester 1, 2025/2026</p></div></div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200 sm:text-xs"><span className="size-1.5 rounded-full bg-emerald-600" /> Periode aktif</span>
+        {/* Workspace Preview */}
+        <section aria-label="Pratinjau ruang kerja Aksara Kelas" className="relative mx-auto max-w-5xl">
+          <div className="overflow-hidden rounded-3xl border border-[#E7DFD3] bg-white shadow-2xl shadow-stone-900/10">
+            <div className="flex items-center justify-between border-b border-[#E7DFD3] bg-[#FAF7F2] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.svg" alt="" className="size-7 rounded-lg object-contain" />
+                <span className="font-display text-sm font-bold text-[#1C1917]">Aksara Kelas</span>
+                <span className="hidden rounded-md border border-[#FDBA74] bg-[#FFF3EB] px-1.5 py-0.5 text-[10px] font-bold text-[#9A3412] sm:inline">
+                  SMP
+                </span>
+              </div>
+              <div className="hidden items-center gap-4 text-xs font-semibold text-[#57534E] sm:flex">
+                <span>Beranda</span>
+                <span>Kelas Virtual</span>
+                <span className="border-b-2 border-[#C2410C] pb-0.5 text-[#9A3412]">
+                  Buku Nilai
+                </span>
+                <span>E-Raport</span>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                <span className="size-1.5 rounded-full bg-[#C2410C]" /> Snapshot SHA-256
+              </span>
             </div>
-            <div className="grid gap-4 bg-slate-50/70 p-4 sm:gap-5 sm:p-6 lg:grid-cols-[1.05fr_1.95fr]">
+
+            <div className="grid gap-5 bg-[#FAF7F2]/60 p-5 sm:p-6 lg:grid-cols-[1.05fr_1.95fr]">
               <div className="space-y-4">
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                  <div className="flex items-start justify-between"><div><p className="text-xs font-medium text-slate-500">Kelas</p><h2 className="mt-1 text-lg font-bold text-slate-900">Kelompok B</h2></div><span className="rounded-lg bg-emerald-50 p-2 text-emerald-800"><Users className="size-4" /></span></div>
-                  <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-3"><p className="text-sm text-slate-600">Anak terdaftar</p><p className="text-xl font-bold text-slate-900">24 <span className="text-xs font-medium text-slate-500">siswa</span></p></div>
-                  <div className="mt-3 flex -space-x-2" aria-label="Ilustrasi siswa"><span className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-amber-100 text-[9px] font-bold text-amber-900">AN</span><span className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-sky-100 text-[9px] font-bold text-sky-900">RA</span><span className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-rose-100 text-[9px] font-bold text-rose-900">DI</span><span className="flex size-7 items-center justify-center rounded-full border-2 border-white bg-slate-100 text-[9px] font-semibold text-slate-600">+21</span></div>
+                <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#78716C]">
+                    Rombel Aktif
+                  </p>
+                  <h2 className="mt-1 font-display text-xl font-bold text-[#1C1917]">
+                    Kelas VIII-A · Fase D
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#57534E]">SMP Negeri 4 Nusantara</p>
+                  <div className="mt-4 flex items-baseline justify-between border-t border-[#F4EDE2] pt-3">
+                    <span className="text-xs font-medium text-[#57534E]">Rata-rata Semester</span>
+                    <span className="font-mono text-2xl font-bold text-[#C2410C] tabular-nums">
+                      89.7
+                    </span>
+                  </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                  <div className="flex items-center gap-2"><ClipboardList className="size-4 text-indigo-700" /><p className="text-sm font-semibold text-slate-900">Progres penilaian</p></div>
-                  <div className="mt-4 flex items-end justify-between"><span className="text-2xl font-bold text-slate-900">78%</span><span className="text-xs text-slate-500">19 dari 24 siswa</span></div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full w-[78%] rounded-full bg-emerald-700" /></div>
-                  <p className="mt-3 text-xs leading-5 text-slate-500">Penilaian capaian pembelajaran Fase Pondasi</p>
+
+                <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#78716C]">
+                    Formula Bobot Nilai
+                  </p>
+                  <div className="mt-3 grid grid-cols-3 gap-2 text-center font-mono text-xs">
+                    <div className="rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-2.5">
+                      <div className="font-sans text-[10px] font-semibold text-[#78716C]">
+                        Formatif
+                      </div>
+                      <div className="mt-0.5 font-bold text-[#1C1917]">40%</div>
+                    </div>
+                    <div className="rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-2.5">
+                      <div className="font-sans text-[10px] font-semibold text-[#78716C]">
+                        Sumatif
+                      </div>
+                      <div className="mt-0.5 font-bold text-[#1C1917]">35%</div>
+                    </div>
+                    <div className="rounded-xl border border-[#FDBA74] bg-[#FFF3EB] p-2.5">
+                      <div className="font-sans text-[10px] font-semibold text-[#9A3412]">
+                        SAS/SAT
+                      </div>
+                      <div className="mt-0.5 font-bold text-[#9A3412]">25%</div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-4">
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                  <div className="mb-3 flex items-center justify-between gap-2"><div className="flex items-center gap-2"><BookOpenCheck className="size-4 text-indigo-700" /><h3 className="text-sm font-semibold text-slate-900">Ringkasan perkembangan</h3></div><span className="text-[10px] text-slate-500 sm:text-xs">Contoh data</span></div>
-                  <div className="divide-y divide-slate-100">{indicators.map((item) => <div key={item.label} className="flex items-center justify-between gap-3 py-2.5"><span className="text-xs leading-5 text-slate-600 sm:text-sm">{item.label}</span><span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ring-1 ${item.tone}`}>{item.value}</span></div>)}</div>
+              <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="font-display text-base font-bold text-[#1C1917]">
+                    Ringkasan Capaian Intrakurikuler
+                  </h3>
+                  <span className="text-xs font-medium text-[#78716C]">Ilustrasi data</span>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center gap-2"><Heart className="size-4 text-rose-700" /><h3 className="text-xs font-semibold text-slate-900">Narasi perkembangan</h3></div><p className="mt-3 text-xs leading-5 text-slate-600">“Mulai percaya diri menyampaikan ide saat kegiatan kelompok...”</p><p className="mt-2 text-[10px] font-medium text-emerald-800">Draf tersimpan</p></div>
-                  <div className="flex flex-col justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm"><div><div className="flex items-center gap-2"><span className="flex size-6 items-center justify-center rounded-full bg-emerald-800 text-white"><Check className="size-3.5" /></span><h3 className="text-xs font-semibold text-slate-900">Rapor siap cetak</h3></div><p className="mt-2 text-xs leading-5 text-slate-600">Format rapi, siap ditinjau dan dicetak.</p></div><span className="mt-3 w-fit rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">Pratinjau rapor <ArrowRight className="ml-1 inline size-3" /></span></div>
+                <div className="divide-y divide-[#F4EDE2]">
+                  {SAMPLE_SUBJECTS.map((item) => (
+                    <div
+                      key={item.mapel}
+                      className="flex items-center justify-between gap-4 py-3.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#1C1917]">{item.mapel}</p>
+                        <p className="mt-0.5 truncate text-xs text-[#57534E]">{item.desc}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          {item.badge}
+                        </span>
+                        <span className="rounded-xl border border-[#FDBA74] bg-[#FFF3EB] px-3 py-1 font-mono text-sm font-bold text-[#9A3412] tabular-nums">
+                          {item.score}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           </div>
-          <p className="mt-3 text-center text-xs text-slate-500">Pratinjau dashboard · Seluruh nama dan angka merupakan data ilustrasi</p>
         </section>
 
-        <section className="mx-auto mt-16 grid max-w-4xl gap-4 sm:mt-20 sm:grid-cols-3 sm:gap-6">
+        {/* Core Pillars */}
+        <section className="mx-auto mt-16 grid max-w-5xl gap-5 sm:grid-cols-3">
           {[
-            { icon: <BookOpenCheck className="size-5" />, title: "Berbasis observasi", text: "Dokumentasikan capaian anak secara menyeluruh." },
-            { icon: <Heart className="size-5" />, title: "Narasi bermakna", text: "Sampaikan perkembangan dengan bahasa yang positif." },
-            { icon: <ClipboardList className="size-5" />, title: "Rapor lebih tertata", text: "Siapkan hasil belajar untuk ditinjau dan dicetak." },
-          ].map((item) => <div key={item.title} className="rounded-xl border border-slate-200 bg-white p-5 ring-1 ring-slate-100"><span className="flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800">{item.icon}</span><h2 className="mt-3 text-sm font-semibold text-slate-900">{item.title}</h2><p className="mt-1 text-sm leading-6 text-slate-600">{item.text}</p></div>)}
+            {
+              icon: <BookOpen className="size-5" />,
+              title: "Kelas Virtual & CBT Aman",
+              text: "Distribusi materi, tugas lampiran PDF/foto, presensi sesi, dan kuis CBT dengan timer server.",
+            },
+            {
+              icon: <Calculator className="size-5" />,
+              title: "Buku Nilai Berbobot",
+              text: "Input nilai secepat spreadsheet dengan navigasi keyboard dan pratinjau nilai akhir otomatis.",
+            },
+            {
+              icon: <ShieldCheck className="size-5" />,
+              title: "E-Raport Terkunci SHA-256",
+              text: "Cetak rapor A4/F4 Kurikulum Merdeka Fase A–F dengan snapshot anti-ubah dan log audit lengkap.",
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="rounded-2xl border border-[#E7DFD3] bg-white p-6 transition hover:border-[#FDBA74]"
+            >
+              <span className="flex size-10 items-center justify-center rounded-xl border border-[#FDBA74] bg-[#FFF3EB] text-[#C2410C]">
+                {item.icon}
+              </span>
+              <h2 className="mt-4 font-display text-base font-bold text-[#1C1917]">{item.title}</h2>
+              <p className="mt-1.5 text-sm leading-6 text-[#57534E]">{item.text}</p>
+            </div>
+          ))}
         </section>
       </main>
-      <footer className="border-t border-slate-200 bg-white px-5 py-6 text-center text-xs text-slate-500">Aksara Kelas · Mendampingi proses tumbuh kembang anak</footer>
+
+      <footer className="border-t border-[#E7DFD3] bg-white px-5 py-6 text-center text-xs font-medium text-[#78716C]">
+        <div className="inline-flex items-center gap-2">
+          <CheckCircle2 className="size-3.5 text-[#C2410C]" />
+          <span>© {new Date().getFullYear()} Aksara Kelas · LMS &amp; E-Raport SD–SMP–SMA</span>
+          <span>·</span>
+          <Link href="/privacy-policy" className="hover:text-[#9A3412] hover:underline">
+            Kebijakan Privasi
+          </Link>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -268,7 +268,7 @@ export default function ExcelPage() {
             type="button"
             onClick={() => runImport(false)}
             disabled={!canImportFinal || busy !== ""}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#9A3412] disabled:opacity-50"
           >
             {busy === "import" ? (
               <Loader2 className="size-4 animate-spin" />

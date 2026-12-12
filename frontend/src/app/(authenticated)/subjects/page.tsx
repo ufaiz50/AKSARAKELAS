@@ -1258,7 +1258,7 @@ export default function BooksPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                    <Sparkles className="size-4 text-emerald-600" />
+                    <Sparkles className="size-4 text-[#C2410C]" />
                     Aturan Narasi Berdasarkan Nilai
                   </div>
                   <p className="text-xs text-slate-600">
@@ -1269,7 +1269,7 @@ export default function BooksPage() {
                   <button
                     type="button"
                     onClick={addNumberMappingRow}
-                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-[#FFF3EB]"
                   >
                     <Plus className="size-3.5" /> Tambah Rentang Nilai
                   </button>
@@ -1296,7 +1296,7 @@ export default function BooksPage() {
                           value={form.selectMappings[opt] ?? ""}
                           onChange={(e) => updateSelectMapping(opt, e.target.value)}
                           placeholder={`Template narasi untuk capaian ${opt} (contoh: Ananda [NAMA_ANANDA] telah berkembang sangat baik dalam...)`}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-600"
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#C2410C]"
                         />
                       </div>
                     ))
@@ -1321,7 +1321,7 @@ export default function BooksPage() {
                             placeholder="Min"
                             value={row.min_value}
                             onChange={(e) => updateNumberMappingRow(idx, "min_value", e.target.value)}
-                            className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-emerald-600"
+                            className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-[#C2410C]"
                           />
                           <span className="text-xs text-slate-400">–</span>
                           <input
@@ -1330,7 +1330,7 @@ export default function BooksPage() {
                             placeholder="Max"
                             value={row.max_value}
                             onChange={(e) => updateNumberMappingRow(idx, "max_value", e.target.value)}
-                            className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-emerald-600"
+                            className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm outline-none focus:border-[#C2410C]"
                           />
                         </div>
                         <textarea
@@ -1338,7 +1338,7 @@ export default function BooksPage() {
                           value={row.narrative}
                           onChange={(e) => updateNumberMappingRow(idx, "narrative", e.target.value)}
                           placeholder="Template narasi (contoh: Ananda [NAMA_ANANDA] menunjukkan capaian..."
-                          className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-emerald-600"
+                          className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-[#C2410C]"
                         />
                         <button
                           type="button"

@@ -82,7 +82,7 @@ export default function KelasVirtualListPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E7DFD3] bg-white p-3.5">
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -90,7 +90,7 @@ export default function KelasVirtualListPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari mata pelajaran, rombel, atau guru..."
-            className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white"
+            className="min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#C2410C] focus:bg-white"
           />
         </div>
 
@@ -99,7 +99,7 @@ export default function KelasVirtualListPage() {
             aria-label="Filter rombel"
             value={selectedClass}
             onChange={(e) => setSelectedClass(e.target.value)}
-            className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"
+            className="min-h-10 rounded-xl border border-[#E7DFD3] bg-white px-3 py-2 text-sm font-medium text-slate-700"
           >
             <option value="">Semua Rombel ({classrooms.length})</option>
             {classOptions.map(([id, name]) => (
@@ -117,7 +117,7 @@ export default function KelasVirtualListPage() {
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div
               key={n}
-              className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
+              className="h-44 animate-pulse rounded-2xl border border-[#E7DFD3] bg-white p-5"
             />
           ))}
         </div>
@@ -154,17 +154,17 @@ export default function KelasVirtualListPage() {
             <Link
               key={cls.id}
               href={`/kelas/${encodeURIComponent(cls.id)}`}
-              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-emerald-300 hover:shadow-sm"
+              className="group flex flex-col justify-between rounded-2xl border border-[#E7DFD3] bg-white p-5 transition hover:border-[#FDBA74] hover:shadow-sm"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <span className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                     {cls.class_name || "Rombel"}
                   </span>
-                  <ArrowRight className="size-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-700" />
+                  <ArrowRight className="size-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-[#9A3412]" />
                 </div>
 
-                <h2 className="mt-3 line-clamp-2 text-base font-bold leading-snug text-slate-900 group-hover:text-emerald-800">
+                <h2 className="mt-3 line-clamp-2 text-base font-bold leading-snug text-slate-900 group-hover:text-[#9A3412]">
                   {cls.subject_title || "Mata Pelajaran"}
                 </h2>
 

@@ -16,14 +16,16 @@ import (
 
 // ActorContext captures the authenticated caller's verified identity & tenant scope.
 type ActorContext struct {
-	UserID         string
-	Username       string
-	Role           string
-	SchoolID       *string
-	StudentID      string
-	SessionID      string
-	StudentTokenID string
-	TokenScope     string
+	UserID           string
+	Username         string
+	Role             string
+	SchoolID         *string
+	StudentID        string
+	SessionID        string
+	StudentTokenID   string
+	TokenScope       string
+	TargetEntityType string
+	TargetEntityID   string
 }
 
 func contextClaimString(c *gin.Context, key string) string {
@@ -54,14 +56,16 @@ func resolveActor(db database.Database, c *gin.Context) (ActorContext, bool) {
 	username := callerUsernameFromContext(c)
 
 	actor := ActorContext{
-		UserID:         userID,
-		Username:       username,
-		Role:           strings.ToLower(strings.TrimSpace(role)),
-		SchoolID:       schoolID,
-		StudentID:      contextClaimString(c, "student_id"),
-		SessionID:      contextClaimString(c, "session_id"),
-		StudentTokenID: contextClaimString(c, "st_id"),
-		TokenScope:     contextClaimString(c, "token_scope"),
+		UserID:           userID,
+		Username:         username,
+		Role:             strings.ToLower(strings.TrimSpace(role)),
+		SchoolID:         schoolID,
+		StudentID:        contextClaimString(c, "student_id"),
+		SessionID:        contextClaimString(c, "session_id"),
+		StudentTokenID:   contextClaimString(c, "st_id"),
+		TokenScope:       contextClaimString(c, "token_scope"),
+		TargetEntityType: contextClaimString(c, "target_entity_type"),
+		TargetEntityID:   contextClaimString(c, "target_entity_id"),
 	}
 
 	if actor.UserID == "" && actor.StudentID == "" && actor.Username != "" && db != nil && !auth.IsSchoolOversightRole(actor.Role) {

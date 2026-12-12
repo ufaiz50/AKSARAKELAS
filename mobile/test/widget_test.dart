@@ -16,8 +16,10 @@ import 'package:aksarakelas_mobile/core/assessment_group_tree.dart';
 import 'package:aksarakelas_mobile/core/json_utils.dart';
 import 'package:aksarakelas_mobile/core/workspace_controller.dart';
 import 'package:aksarakelas_mobile/screens/admin_menus_screen.dart';
+import 'package:aksarakelas_mobile/screens/cbt_exam_screen.dart';
 import 'package:aksarakelas_mobile/screens/dashboard_tab.dart';
 import 'package:aksarakelas_mobile/screens/home_shell.dart';
+import 'package:aksarakelas_mobile/screens/kurmer_report_snapshot_screen.dart';
 import 'package:aksarakelas_mobile/screens/lms_classroom_detail_screen.dart';
 import 'package:aksarakelas_mobile/screens/lms_classrooms_screen.dart';
 import 'package:aksarakelas_mobile/screens/login_screen.dart';
@@ -3733,6 +3735,670 @@ void main() {
       expect(capturedStudentsUri!.queryParameters['class_id'], 'cls-8a');
       expect(capturedStudentsUri!.queryParameters['school_id'], 'sch-target-99');
       expect(find.text('Presensi · 2026-12-10'), findsOneWidget);
+    });
+  });
+
+  group('Fase 3 Slice 3.1: CBT Token Isolation & Distraction-Free Runner', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      appSession.reset();
+    });
+
+    test(
+        'redeemStudentToken detects cbt_exam token session with target_entity_id and zero /me calls',
+        () async {
+      final calledPaths = <String>[];
+      final headerB64 = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payloadB64 = base64Url.encode(utf8.encode(jsonEncode({
+        'role': 'siswa',
+        'student_id': 'stu-cbt-1',
+        'school_id': 'sch-1',
+        'token_scope': 'cbt_exam',
+        'target_entity_type': 'cbt_exam',
+        'target_entity_id': 'exam-math-01',
+        'exp': DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000,
+      })));
+      final fakeJwt = '$headerB64.$payloadB64.sig';
+
+      final client = ApiClient(
+        tokenStorage: _FakeTokenStorage(),
+        httpClient: MockClient((req) async {
+          calledPaths.add('${req.method} ${req.url.path}');
+          if (req.url.path.endsWith('/student-tokens/redeem')) {
+            return http.Response(
+              jsonEncode({
+                'token': fakeJwt,
+                'access_token': fakeJwt,
+                'expires_in': 7200,
+                'expires_at': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+                'student': {
+                  'id': 'stu-cbt-1',
+                  'nama': 'Rani Wijaya',
+                  'nis': '2026001',
+                  'class_id': 'cls-8a',
+                },
+                'session': {
+                  'id': 'sess-cbt-1',
+                  'title': 'Sesi CBT: Sumatif Matematika',
+                  'session_type': 'cbt_exam',
+                  'target_entity_type': 'cbt_exam',
+                  'target_entity_id': 'exam-math-01',
+                  'class_id': 'cls-8a',
+                  'teaching_assignment_id': 'ta-math-8a',
+                  'expires_at': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      final meta = await client.redeemStudentToken('AB234-CD567');
+      expect(meta.isCbtExam, isTrue);
+      expect(meta.targetEntityType, 'cbt_exam');
+      expect(meta.targetEntityId, 'exam-math-01');
+      expect(meta.tokenScope, 'cbt_exam');
+      expect(client.isTokenSession, isTrue);
+      expect(client.isCbtExamSession, isTrue);
+      expect(client.cbtTargetExamId, 'exam-math-01');
+      expect(calledPaths, ['POST /api/v1/student-tokens/redeem']);
+    });
+
+    testWidgets(
+        'HomeShell in cbt_exam token session mounts CbtExamScreen directly without /lms/classrooms or /schedules calls',
+        (WidgetTester tester) async {
+      final calledPaths = <String>[];
+      final headerB64 = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payloadB64 = base64Url.encode(utf8.encode(jsonEncode({
+        'role': 'siswa',
+        'student_id': 'stu-cbt-2',
+        'school_id': 'sch-1',
+        'token_scope': 'cbt_exam',
+        'target_entity_type': 'cbt_exam',
+        'target_entity_id': 'exam-direct-99',
+        'exp': DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000,
+      })));
+      final fakeJwt = '$headerB64.$payloadB64.sig';
+
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': fakeJwt,
+        'eraport_student_session': jsonEncode({
+          'student_id': 'stu-cbt-2',
+          'student_name': 'Dimas Putra',
+          'class_id': 'cls-9a',
+          'session_id': 'sess-99',
+          'session_title': 'Sesi CBT: UAS IPA',
+          'session_type': 'cbt_exam',
+          'target_entity_type': 'cbt_exam',
+          'target_entity_id': 'exam-direct-99',
+          'token_scope': 'cbt_exam',
+          'expires_at': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+        }),
+      });
+
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final opensIso = DateTime.now().subtract(const Duration(minutes: 10)).toUtc().toIso8601String();
+      final closesIso = DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String();
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          calledPaths.add(req.url.path);
+          if (req.url.path.endsWith('/cbt/exams/exam-direct-99')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'exam': {
+                    'id': 'exam-direct-99',
+                    'title': 'UAS IPA Terpadu',
+                    'assessment_category': 'sas_sat',
+                    'duration_minutes': 90,
+                    'opens_at': opensIso,
+                    'closes_at': closesIso,
+                    'max_attempts': 1,
+                    'require_session_token': true,
+                    'status': 'published',
+                    'question_count': 2,
+                    'total_points': 10,
+                  },
+                  'my_attempts': <dynamic>[],
+                  'server_now': nowIso,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('forbidden', 403);
+        }),
+      );
+
+      await client.init();
+      expect(client.isCbtExamSession, isTrue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShell(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CbtExamScreen), findsOneWidget);
+      expect(find.text('UAS IPA Terpadu'), findsAtLeastNWidgets(1));
+      expect(find.text('Mulai Ujian Sekarang'), findsOneWidget);
+      expect(calledPaths, ['/api/v1/cbt/exams/exam-direct-99']);
+      expect(calledPaths.any((p) => p.contains('/lms/classrooms')), isFalse);
+      expect(calledPaths.any((p) => p.contains('/schedules')), isFalse);
+      expect(calledPaths.any((p) => p.contains('/me')), isFalse);
+    });
+
+    testWidgets(
+        'CbtExamScreen renders sanitized questions, selects answer, flushes autosave payload with monotonic client_seq, and submits',
+        (WidgetTester tester) async {
+      final autosavePayloads = <Map<String, dynamic>>[];
+      var submitted = false;
+
+      final headerB64 = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payloadB64 = base64Url.encode(utf8.encode(jsonEncode({
+        'role': 'siswa',
+        'student_id': 'stu-cbt-3',
+        'school_id': 'sch-1',
+        'token_scope': 'cbt_exam',
+        'target_entity_type': 'cbt_exam',
+        'target_entity_id': 'exam-run-1',
+        'exp': DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000,
+      })));
+      final fakeJwt = '$headerB64.$payloadB64.sig';
+
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': fakeJwt,
+        'eraport_student_session': jsonEncode({
+          'student_id': 'stu-cbt-3',
+          'student_name': 'Siti Aminah',
+          'class_id': 'cls-7a',
+          'session_id': 'sess-run-1',
+          'session_title': 'Sesi CBT: Kuis Aljabar',
+          'session_type': 'cbt_exam',
+          'target_entity_type': 'cbt_exam',
+          'target_entity_id': 'exam-run-1',
+          'token_scope': 'cbt_exam',
+          'expires_at': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+        }),
+      });
+
+      final now = DateTime.now().toUtc();
+      final expires = now.add(const Duration(minutes: 45));
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          if (req.method == 'GET' && req.url.path.endsWith('/cbt/exams/exam-run-1')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'exam': {
+                    'id': 'exam-run-1',
+                    'title': 'Kuis Aljabar Dasar',
+                    'assessment_category': 'formatif',
+                    'duration_minutes': 45,
+                    'opens_at': now.subtract(const Duration(minutes: 5)).toIso8601String(),
+                    'closes_at': now.add(const Duration(hours: 2)).toIso8601String(),
+                    'max_attempts': 1,
+                    'require_session_token': true,
+                    'show_result_mode': 'after_submit',
+                    'status': 'published',
+                    'question_count': 2,
+                    'total_points': 10,
+                  },
+                  'my_attempts': <dynamic>[],
+                  'server_now': now.toIso8601String(),
+                },
+              }),
+              200,
+            );
+          }
+          if (req.method == 'POST' && req.url.path.endsWith('/cbt/exams/exam-run-1/attempts')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'att-run-1',
+                  'exam_id': 'exam-run-1',
+                  'exam_title': 'Kuis Aljabar Dasar',
+                  'attempt_no': 1,
+                  'status': 'in_progress',
+                  'started_at': now.toIso8601String(),
+                  'expires_at': expires.toIso8601String(),
+                  'grace_seconds': 15,
+                  'questions': [
+                    {
+                      'exam_question_id': 'eq-1',
+                      'question_id': 'q-1',
+                      'order': 1,
+                      'question_type': 'mcq_single',
+                      'stem_html': '<p>Berapakah hasil dari 3 + 4?</p>',
+                      'points': 5,
+                      'options': [
+                        {'key': 'A', 'text_html': '6'},
+                        {'key': 'B', 'text_html': '7'},
+                      ],
+                    },
+                    {
+                      'exam_question_id': 'eq-2',
+                      'question_id': 'q-2',
+                      'order': 2,
+                      'question_type': 'true_false',
+                      'stem_html': '<p>Angka 2 adalah bilangan prima.</p>',
+                      'points': 5,
+                    },
+                  ],
+                  'saved_answers': <dynamic>[],
+                  'server_now': now.toIso8601String(),
+                },
+              }),
+              201,
+            );
+          }
+          if (req.method == 'PUT' && req.url.path.endsWith('/cbt/attempts/att-run-1/answers')) {
+            final decoded = jsonDecode(req.body) as Map<String, dynamic>;
+            autosavePayloads.add(decoded);
+            return http.Response(
+              jsonEncode({
+                'saved_count': (decoded['answers'] as List).length,
+                'attempt_id': 'att-run-1',
+                'server_now': now.toIso8601String(),
+              }),
+              200,
+            );
+          }
+          if (req.method == 'POST' && req.url.path.endsWith('/cbt/attempts/att-run-1/submit')) {
+            submitted = true;
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'att-run-1',
+                  'exam_id': 'exam-run-1',
+                  'status': 'graded',
+                  'final_score': 100,
+                  'server_now': now.toIso8601String(),
+                },
+              }),
+              200,
+            );
+          }
+          if (req.method == 'GET' && req.url.path.endsWith('/cbt/attempts/att-run-1/result')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'attempt_id': 'att-run-1',
+                  'exam_id': 'exam-run-1',
+                  'exam_title': 'Kuis Aljabar Dasar',
+                  'status': 'graded',
+                  'auto_score': 10,
+                  'manual_score': 0,
+                  'max_score': 10,
+                  'final_score': 100,
+                  'needs_essay_grading': false,
+                  'result_hidden': false,
+                  'items': <dynamic>[],
+                  'server_now': now.toIso8601String(),
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      await client.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CbtExamScreen(
+            examId: 'exam-run-1',
+            client: client,
+            isStandaloneSession: true,
+            autosaveDebounce: const Duration(milliseconds: 50),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Briefing -> Start exam
+      expect(find.text('Kuis Aljabar Dasar'), findsAtLeastNWidgets(1));
+      await tester.tap(find.text('Mulai Ujian Sekarang'));
+      await tester.pumpAndSettle();
+
+      // 2. Question 1 rendered -> select option B ('7')
+      expect(find.text('Berapakah hasil dari 3 + 4?'), findsOneWidget);
+      await tester.tap(find.text('7'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+
+      expect(autosavePayloads.length, 1);
+      final firstBatch = autosavePayloads.first['answers'] as List<dynamic>;
+      expect(firstBatch.length, 1);
+      expect(firstBatch.first['exam_question_id'], 'eq-1');
+      expect(firstBatch.first['answer'], {'selected_key': 'B'});
+      expect(firstBatch.first['client_seq'], 1);
+
+      // 3. Navigate to Question 2 -> select 'Benar' -> flush on submit
+      await tester.tap(find.text('Berikutnya'));
+      await tester.pumpAndSettle();
+      expect(find.text('Angka 2 adalah bilangan prima.'), findsOneWidget);
+
+      await tester.tap(find.text('Benar'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+
+      expect(autosavePayloads.length, 2);
+      final secondBatch = autosavePayloads.last['answers'] as List<dynamic>;
+      expect(secondBatch.first['exam_question_id'], 'eq-2');
+      expect(secondBatch.first['answer'], {'value': true});
+      expect(secondBatch.first['client_seq'], 1);
+
+      // 4. Submit exam -> confirm dialog -> Result screen shown
+      await tester.tap(find.text('Kumpulkan').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ya, Kumpulkan'));
+      await tester.pumpAndSettle();
+
+      expect(submitted, isTrue);
+      expect(find.text('Ujian Dikumpulkan'), findsOneWidget);
+      expect(find.text('100.0'), findsOneWidget);
+    });
+  });
+
+  group('Fase 3 Slice 3.3: KurmerReportSnapshotScreen & SD-SMP-SMA ReportsTab', () {
+    setUp(() {
+      appSession.reset();
+      appSession.schoolProfile = {
+        'school_id': 'sch-smp',
+        'school_name': 'SMPN 1 Nusantara',
+        'jenjang': 'SMP',
+      };
+      appSession.years = [
+        {'id': 'y1', 'year': '2026/2027', 'is_active': true},
+      ];
+      appSession.semesters = [
+        {'id': 's2', 'academic_year_id': 'y1', 'order_no': 2, 'name': 'Genap'},
+      ];
+      appSession.selectedYearId = 'y1';
+      appSession.selectedSemesterId = 's2';
+    });
+
+    final sampleSnapshotV2 = <String, dynamic>{
+      'status': 'finalized',
+      'snapshot_version': 2,
+      'snapshot_hash': 'a1b2c3d4e5f67890abcdef1234567890',
+      'snapshot_verified': true,
+      'report': {
+        'snapshot_version': 2,
+        'status': 'finalized',
+        'academic_year': '2026/2027',
+        'semester': 2,
+        'semester_label': '2 (Genap)',
+        'school': {
+          'id': 'sch-smp',
+          'name': 'SMPN 1 Nusantara',
+          'jenjang': 'SMP',
+          'npsn': '20109988',
+          'address': 'Jl. Pendidikan No. 1',
+          'report_place': 'Bandung',
+          'report_date': '20 Juni 2027',
+          'principal_name': 'Drs. Hendra Wijaya',
+          'principal_nip': '198001012005011001',
+          'homeroom_teacher_name': 'Ibu Sari Rahayu',
+          'homeroom_teacher_nip': '-',
+        },
+        'student': {
+          'id': 'stu-8a-1',
+          'name': 'Rani Kartika',
+          'nis': '2026088',
+          'nisn': '0091234567',
+          'class_id': 'cls-8a',
+          'class_name': 'VIII-A',
+          'grade_level': 8,
+          'fase': 'D',
+          'parent_name': 'Bapak Surya Kartika',
+        },
+        'intrakurikuler': [
+          {
+            'group_key': 'wajib',
+            'group_label': 'Kelompok Mata Pelajaran Wajib',
+            'subjects': [
+              {
+                'no': 1,
+                'subject_id': 'sub-mat',
+                'subject_name': 'Matematika',
+                'final_score_rounded': 92,
+                'final_description':
+                    'Menunjukkan penguasaan sangat baik pada persamaan linear dan geometri.',
+              },
+            ],
+          },
+          {
+            'group_key': 'muatan_lokal',
+            'group_label': 'Muatan Lokal',
+            'subjects': [
+              {
+                'no': 2,
+                'subject_id': 'sub-sunda',
+                'subject_name': 'Bahasa Sunda',
+                'final_score_rounded': 88,
+                'final_description': 'Mampu menyusun teks narasi berbahasa Sunda dengan baik.',
+              },
+            ],
+          },
+        ],
+        'p5_projects': [
+          {
+            'project_id': 'p5-1',
+            'theme': 'Gaya Hidup Berkelanjutan',
+            'title': 'Bank Sampah Sekolah',
+            'description': 'Pengelolaan sampah organik dan anorganik di lingkungan kelas.',
+            'dimension_ratings': [
+              {
+                'code': 'D1',
+                'dimension': 'Bergotong Royong',
+                'sub_element': 'Kolaborasi',
+                'rating': 'SAB',
+              },
+              {
+                'code': 'D2',
+                'dimension': 'Bernalar Kritis',
+                'sub_element': 'Evaluasi gagasan',
+                'rating': 'BSH',
+              },
+            ],
+            'process_notes': 'Rani aktif memimpin kelompok pemilahan kompos.',
+          },
+        ],
+        'extracurriculars': [
+          {
+            'no': 1,
+            'activity_name': 'Pramuka',
+            'predicate': 'Sangat Baik',
+            'description': 'Disiplin dan aktif dalam kegiatan regu.',
+          },
+        ],
+        'attendance': {
+          'sick_days': 1,
+          'permission_days': 2,
+          'absent_days': 0,
+        },
+        'homeroom_note': 'Pertahankan semangat belajar dan kepedulian terhadap teman.',
+        'promotion_decision': {
+          'decision': 'naik_kelas',
+          'decision_label': 'Naik ke Kelas IX (9)',
+          'target_grade_level': 9,
+          'decision_note': 'Memenuhi seluruh kriteria kenaikan kelas.',
+        },
+      },
+    };
+
+    testWidgets(
+        'KurmerReportSnapshotScreen renders SHA-256 verified badge, grouped Intrakurikuler, P5, Ekskul, Promotion, conditional NIP suppression, and A4/F4 PDF download',
+        (WidgetTester tester) async {
+      String? capturedPath;
+      Map<String, dynamic>? capturedQuery;
+      String? capturedFileName;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: KurmerReportSnapshotScreen(
+            studentId: 'stu-8a-1',
+            studentName: 'Rani Kartika',
+            academicYear: '2026/2027',
+            semester: 2,
+            initialSnapshot: sampleSnapshotV2,
+            downloadPdfFn: (path, {query}) async {
+              capturedPath = path;
+              capturedQuery = query;
+              return Uint8List.fromList([0x25, 0x50, 0x44, 0x46]);
+            },
+            saveFileFn: ({required bytes, required fileName}) async {
+              capturedFileName = fileName;
+              return '/downloads/$fileName';
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. SHA-256 verified pill & hash snippet
+      expect(find.text('Final & Terkunci · SHA-256 Terverifikasi'), findsOneWidget);
+      expect(find.text('SHA-256: a1b2c3d4e5f6…'), findsOneWidget);
+
+      // 2. A4 / F4 toggle touch target >= 48dp + switching to F4 passes paper=f4
+      final f4Btn = find.byKey(const Key('paper-toggle-f4'));
+      expect(f4Btn, findsOneWidget);
+      expect(tester.getSize(f4Btn).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(f4Btn);
+      await tester.pumpAndSettle();
+
+      final downloadBtn = find.byKey(const Key('snapshot-download-pdf-btn'));
+      expect(tester.getSize(downloadBtn).height, greaterThanOrEqualTo(48));
+      await tester.tap(downloadBtn);
+      await tester.pumpAndSettle();
+
+      expect(capturedPath, '/reports/students/stu-8a-1/pdf');
+      expect(capturedQuery?['paper'], 'f4');
+      expect(capturedFileName, endsWith('_F4.pdf'));
+
+      // 3. Scroll through Grouped Intrakurikuler, P5, Ekskul, Attendance, Homeroom Note, Promotion & Conditional NIP
+      await tester.scrollUntilVisible(
+        find.text('Kelompok Mata Pelajaran Wajib'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Matematika'), findsOneWidget);
+      expect(find.text('92'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Muatan Lokal'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Muatan Lokal'), findsOneWidget);
+      expect(find.text('Bahasa Sunda'), findsOneWidget);
+      expect(find.text('88'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('1. Bank Sampah Sekolah'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Gaya Hidup Berkelanjutan'), findsOneWidget);
+      expect(find.text('Bergotong Royong'), findsOneWidget);
+      expect(find.text('SAB'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Pramuka'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sangat Baik'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('KEPUTUSAN'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Naik ke Kelas IX (9)'), findsOneWidget);
+      expect(
+        find.text('Pertahankan semangat belajar dan kepedulian terhadap teman.'),
+        findsOneWidget,
+      );
+
+      // 4. Conditional NIP: Principal NIP shown; Homeroom "-" NIP suppressed (NEVER "NIP. -")
+      await tester.scrollUntilVisible(
+        find.text('Drs. Hendra Wijaya'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Ibu Sari Rahayu'), findsOneWidget);
+      expect(find.text('NIP. 198001012005011001'), findsOneWidget);
+      expect(find.text('NIP. -'), findsNothing);
+      expect(find.textContaining('NIP. -'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'ReportsTab in SD-SMP-SMA mode renders A4/F4 toggle and Lihat Rapor for siswa without calling staff endpoints',
+        (WidgetTester tester) async {
+      final calledGetPaths = <String>[];
+      Map<String, dynamic>? pdfQuery;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReportsTab(
+              roleOverride: 'siswa',
+              initialSummary: const {
+                'students': [
+                  {
+                    'student_id': 'stu-8a-1',
+                    'student_name': 'Rani Kartika',
+                    'class_id': 'cls-8a',
+                    'class_name': 'VIII-A',
+                    'finalized': true,
+                    'completeness_pct': 100,
+                  },
+                ],
+              },
+              getFn: (path, {query}) async {
+                calledGetPaths.add(path);
+                return <String, dynamic>{};
+              },
+              downloadBytesFn: (path, {query}) async {
+                pdfQuery = query;
+                return Uint8List.fromList([0x25, 0x50, 0x44, 0x46]);
+              },
+              saveFileFn: ({required bytes, required fileName}) async =>
+                  '/downloads/$fileName',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rapor Saya'), findsOneWidget);
+      expect(find.text('F4 (215×330)'), findsOneWidget);
+      expect(find.text('Lihat Rapor'), findsOneWidget);
+      expect(find.text('Word'), findsNothing);
+
+      // Switch paper to F4 and tap PDF (F4)
+      await tester.tap(find.text('F4 (215×330)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PDF (F4)'));
+      await tester.pumpAndSettle();
+
+      expect(pdfQuery?['paper'], 'f4');
+      expect(calledGetPaths, isEmpty);
+      expect(tester.takeException(), isNull);
     });
   });
 }

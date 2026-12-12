@@ -204,6 +204,10 @@ func (r *schoolRepository) CreateSchool(c *gin.Context) {
 		c.JSON(jStatus, gin.H{"error": jErr})
 		return
 	}
+	if lStatus, lErr := validateSchoolLogoValue(input.Logo); lStatus != 0 {
+		c.JSON(lStatus, gin.H{"error": lErr})
+		return
+	}
 
 	school := models.School{
 		UUIDPrimaryKey:         models.UUIDPrimaryKey{ID: newSchoolID},
@@ -379,7 +383,13 @@ func (r *schoolRepository) UpdateSchool(c *gin.Context) {
 	setSchoolFieldIfPresent("desa", "desa", input.Desa)
 	setSchoolFieldIfPresent("kecamatan", "kecamatan", input.Kecamatan)
 	setSchoolFieldIfPresent("kabupaten", "kabupaten", input.Kabupaten)
-	setSchoolFieldIfPresent("logo", "logo", input.Logo)
+	if _, hasLogo := rawMap["logo"]; hasLogo {
+		if lStatus, lErr := validateSchoolLogoValue(input.Logo); lStatus != 0 {
+			c.JSON(lStatus, gin.H{"error": lErr})
+			return
+		}
+		updates["logo"] = strings.TrimSpace(input.Logo)
+	}
 	if rawVal, exists := rawMap["report_watermark_enabled"]; exists && !bytes.Equal(bytes.TrimSpace(rawVal), []byte("null")) {
 		updates["report_watermark_enabled"] = input.ReportWatermarkEnabled
 	}

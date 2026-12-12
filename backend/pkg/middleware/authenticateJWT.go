@@ -223,9 +223,9 @@ func IsStudentSessionTokenRevoked(ctx context.Context, stID, sessionID string) b
 	return false
 }
 
-// isAllowedStudentTokenSessionRoute enforces F2-SEC-01 strict route allowlisting for
-// student session tokens (token_scope != "" or session_id != "").
-func isAllowedStudentTokenSessionRoute(method, fullPath, rawPath string) bool {
+// isAllowedStudentTokenSessionRoute enforces F2-SEC-01 & F3-SEC-01 strict route allowlisting
+// for student session tokens (token_scope != "" or session_id != "").
+func isAllowedStudentTokenSessionRoute(tokenScope, method, fullPath, rawPath string) bool {
 	cleanPath := pathpkg.Clean("/" + strings.TrimLeft(strings.TrimSpace(rawPath), "/"))
 	if !strings.HasPrefix(cleanPath, "/api/v1/") {
 		return false
@@ -233,6 +233,61 @@ func isAllowedStudentTokenSessionRoute(method, fullPath, rawPath string) bool {
 	p := strings.TrimSpace(fullPath)
 	if p == "" {
 		p = cleanPath
+	}
+
+	if strings.EqualFold(strings.TrimSpace(tokenScope), "cbt_exam") {
+		switch {
+		case p == "/api/v1/cbt/exams/:id":
+			return method == http.MethodGet && strings.HasPrefix(cleanPath, "/api/v1/cbt/exams/")
+		case p == "/api/v1/cbt/exams/:id/attempts":
+			return method == http.MethodPost && strings.HasPrefix(cleanPath, "/api/v1/cbt/exams/") && strings.HasSuffix(cleanPath, "/attempts")
+		case p == "/api/v1/cbt/attempts/:id":
+			return method == http.MethodGet && strings.HasPrefix(cleanPath, "/api/v1/cbt/attempts/")
+		case p == "/api/v1/cbt/attempts/:id/answers":
+			return method == http.MethodPut && strings.HasPrefix(cleanPath, "/api/v1/cbt/attempts/") && strings.HasSuffix(cleanPath, "/answers")
+		case p == "/api/v1/cbt/attempts/:id/submit":
+			return method == http.MethodPost && strings.HasPrefix(cleanPath, "/api/v1/cbt/attempts/") && strings.HasSuffix(cleanPath, "/submit")
+		case p == "/api/v1/cbt/attempts/:id/result":
+			return method == http.MethodGet && strings.HasPrefix(cleanPath, "/api/v1/cbt/attempts/") && strings.HasSuffix(cleanPath, "/result")
+		case p == "/api/v1/media/:id/stream" || p == "/api/v1/media/:id/presign":
+			return method == http.MethodGet && strings.HasPrefix(cleanPath, "/api/v1/media/")
+		case p == "/api/v1/schools/profile":
+			return method == http.MethodGet && cleanPath == "/api/v1/schools/profile"
+		default:
+			if fullPath == "" {
+				if strings.HasPrefix(cleanPath, "/api/v1/cbt/exams/") {
+					parts := strings.Split(strings.TrimPrefix(cleanPath, "/api/v1/cbt/exams/"), "/")
+					if len(parts) == 1 && parts[0] != "" && method == http.MethodGet {
+						return true
+					}
+					if len(parts) == 2 && parts[0] != "" && parts[1] == "attempts" && method == http.MethodPost {
+						return true
+					}
+				}
+				if strings.HasPrefix(cleanPath, "/api/v1/cbt/attempts/") {
+					parts := strings.Split(strings.TrimPrefix(cleanPath, "/api/v1/cbt/attempts/"), "/")
+					if len(parts) == 1 && parts[0] != "" && method == http.MethodGet {
+						return true
+					}
+					if len(parts) == 2 && parts[0] != "" {
+						switch parts[1] {
+						case "answers":
+							return method == http.MethodPut
+						case "submit":
+							return method == http.MethodPost
+						case "result":
+							return method == http.MethodGet
+						}
+					}
+				}
+				if method == http.MethodGet && strings.HasPrefix(cleanPath, "/api/v1/media/") &&
+					(strings.HasSuffix(cleanPath, "/stream") || strings.HasSuffix(cleanPath, "/presign")) {
+					parts := strings.Split(strings.TrimPrefix(cleanPath, "/api/v1/media/"), "/")
+					return len(parts) == 2 && parts[0] != ""
+				}
+			}
+			return false
+		}
 	}
 
 	switch {
@@ -317,7 +372,7 @@ func JWTAuth() gin.HandlerFunc {
 		}
 
 		if strings.TrimSpace(claims.TokenScope) != "" || strings.TrimSpace(claims.SessionID) != "" {
-			if !isAllowedStudentTokenSessionRoute(c.Request.Method, c.FullPath(), c.Request.URL.Path) {
+			if !isAllowedStudentTokenSessionRoute(claims.TokenScope, c.Request.Method, c.FullPath(), c.Request.URL.Path) {
 				c.JSON(http.StatusForbidden, gin.H{"error": "Token sesi siswa tidak memiliki izin mengakses endpoint ini"})
 				c.Abort()
 				return
@@ -333,16 +388,20 @@ func JWTAuth() gin.HandlerFunc {
 		c.Set("session_id", claims.SessionID)
 		c.Set("st_id", claims.StudentTokenID)
 		c.Set("token_scope", claims.TokenScope)
+		c.Set("target_entity_type", claims.TargetEntityType)
+		c.Set("target_entity_id", claims.TargetEntityID)
 		c.Set("user", map[string]any{
-			"user_id":         claims.UserID,
-			"username":        claims.Username,
-			"role":            claims.Role,
-			"school_id":       claims.SchoolID,
-			"impersonated_by": claims.ImpersonatedBy,
-			"student_id":      claims.StudentID,
-			"session_id":      claims.SessionID,
-			"st_id":           claims.StudentTokenID,
-			"token_scope":     claims.TokenScope,
+			"user_id":            claims.UserID,
+			"username":           claims.Username,
+			"role":               claims.Role,
+			"school_id":          claims.SchoolID,
+			"impersonated_by":    claims.ImpersonatedBy,
+			"student_id":         claims.StudentID,
+			"session_id":         claims.SessionID,
+			"st_id":              claims.StudentTokenID,
+			"token_scope":        claims.TokenScope,
+			"target_entity_type": claims.TargetEntityType,
+			"target_entity_id":   claims.TargetEntityID,
 		})
 		c.Next()
 	}

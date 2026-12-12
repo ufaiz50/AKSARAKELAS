@@ -8,6 +8,9 @@ export type StudentSessionMeta = {
   sessionId: string;
   sessionTitle: string;
   sessionType: string;
+  targetEntityType?: string | null;
+  targetEntityId?: string | null;
+  tokenScope?: string | null;
   teachingAssignmentId?: string | null;
   expiresAt: string;
   isTokenSession: true;
@@ -29,6 +32,8 @@ export type RedeemStudentTokenResponse = {
     id: string;
     title: string;
     session_type: string;
+    target_entity_type?: string | null;
+    target_entity_id?: string | null;
     class_id: string;
     teaching_assignment_id?: string | null;
     expires_at: string;
@@ -215,6 +220,7 @@ export type LMSRubricItem = {
 };
 
 export type LMSAssignmentStatus = "draft" | "published" | "closed";
+export type LMSAssignmentCategory = "formatif" | "sumatif";
 
 export type LMSAssignment = {
   id: string;
@@ -223,6 +229,8 @@ export type LMSAssignment = {
   module_id?: string | null;
   title: string;
   instructions_html?: string;
+  assessment_category?: LMSAssignmentCategory | string;
+  learning_objective_id?: string | null;
   max_score: number;
   due_at?: string | null;
   allow_late: boolean;

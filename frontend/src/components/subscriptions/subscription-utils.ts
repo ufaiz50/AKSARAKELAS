@@ -5,7 +5,7 @@ const ID_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt",
 const GRACE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const SUBSCRIPTION_BADGE: Record<SubscriptionStatus, { label: string; className: string }> = {
-  active: { label: "Aktif", className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" },
+  active: { label: "Aktif", className: "bg-emerald-50 text-emerald-700 ring-1 ring-[#FDBA74]" },
   trial: { label: "Uji Coba", className: "bg-sky-50 text-sky-700 ring-1 ring-sky-200" },
   grace: { label: "Masa Tenggang", className: "bg-amber-50 text-amber-800 ring-1 ring-amber-200" },
   expired: { label: "Kedaluwarsa", className: "bg-rose-50 text-rose-700 ring-1 ring-rose-200" },
@@ -13,7 +13,7 @@ export const SUBSCRIPTION_BADGE: Record<SubscriptionStatus, { label: string; cla
 
 export const INVOICE_STATUS_BADGE: Record<SubscriptionInvoiceStatus, { label: string; className: string }> = {
   unpaid: { label: "Belum Lunas", className: "bg-amber-50 text-amber-800 ring-1 ring-amber-200" },
-  paid: { label: "Lunas", className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" },
+  paid: { label: "Lunas", className: "bg-emerald-50 text-emerald-700 ring-1 ring-[#FDBA74]" },
   void: { label: "Dibatalkan", className: "bg-slate-100 text-slate-600 ring-1 ring-slate-200" },
 };
 

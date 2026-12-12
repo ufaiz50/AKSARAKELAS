@@ -173,7 +173,7 @@ export function AuthenticatedMediaPreview({
   if (loading) {
     return (
       <div className="flex h-44 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
-        <Loader2 className="mr-2 size-4 animate-spin text-emerald-700" />
+        <Loader2 className="mr-2 size-4 animate-spin text-[#C2410C]" />
         Memuat pratinjau berkas...
       </div>
     );

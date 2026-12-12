@@ -259,7 +259,7 @@ export function SchoolInvoicesModal({
                 handleClose();
                 onOpenRenew();
               }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-[#FFEDD5]"
             >
               <CalendarPlus className="size-3.5" />
               Perpanjang Langganan
@@ -271,7 +271,7 @@ export function SchoolInvoicesModal({
         {payingInvoice && (
           <form
             onSubmit={handleConfirmPaid}
-            className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3"
+            className="rounded-2xl border border-[#FDBA74] bg-[#FFF3EB] p-4 space-y-3"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -299,7 +299,7 @@ export function SchoolInvoicesModal({
                 <select
                   value={payMethod}
                   onChange={(e) => setPayMethod(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                 >
                   {PAYMENT_METHOD_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -319,7 +319,7 @@ export function SchoolInvoicesModal({
                   placeholder="Contoh: Bukti transfer diterima bendahara"
                   value={payNotes}
                   onChange={(e) => setPayNotes(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                 />
               </label>
             </div>
@@ -337,7 +337,7 @@ export function SchoolInvoicesModal({
               <button
                 type="submit"
                 disabled={markPaidMutation.isPending}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
               >
                 <CheckCircle2 className="size-3.5" />
                 {markPaidMutation.isPending ? "Menyimpan..." : "Konfirmasi Lunas"}
@@ -535,7 +535,7 @@ export function SchoolInvoicesModal({
                                 <button
                                   type="button"
                                   onClick={() => openMarkPaidPanel(inv)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-[#FFEDD5]"
                                 >
                                   <CheckCircle2 className="size-3" />
                                   Tandai Lunas
@@ -624,7 +624,7 @@ export function SchoolInvoicesModal({
                           <button
                             type="button"
                             onClick={() => openMarkPaidPanel(inv)}
-                            className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                            className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-[#FFEDD5]"
                           >
                             <CheckCircle2 className="size-3.5" />
                             Tandai Lunas

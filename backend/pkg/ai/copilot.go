@@ -230,3 +230,183 @@ func (s *CopilotService) ComposeDeterministic(studentName, element string, achie
 
 	return strings.Join(parts, " ")
 }
+
+// CompetencyDescriptionRequest holds inputs for generating an SD-SMP-SMA Kurikulum Merdeka
+// subject competency achievement description. All PII fields are scrubbed via ScrubPII before
+// any outbound LLM request.
+type CompetencyDescriptionRequest struct {
+	StudentName     string   `json:"student_name"`
+	StudentNickname string   `json:"student_nickname,omitempty"`
+	NIS             string   `json:"nis,omitempty"`
+	NISN            string   `json:"nisn,omitempty"`
+	ExtraNames      []string `json:"extra_names,omitempty"`
+	SubjectName     string   `json:"subject_name"`
+	Jenjang         string   `json:"jenjang,omitempty"`
+	Fase            string   `json:"fase,omitempty"`
+	FinalScore      float64  `json:"final_score"`
+	KKTPThreshold   float64  `json:"kktp_threshold"`
+	HighestTPTitle  string   `json:"highest_tp_title,omitempty"`
+	HighestTPScore  *float64 `json:"highest_tp_score,omitempty"`
+	LowestTPTitle   string   `json:"lowest_tp_title,omitempty"`
+	LowestTPScore   *float64 `json:"lowest_tp_score,omitempty"`
+	MasteredTPs     []string `json:"mastered_tps,omitempty"`
+	GuidanceTPs     []string `json:"guidance_tps,omitempty"`
+	TeacherNotes    string   `json:"teacher_notes,omitempty"`
+}
+
+func scoreBandIndonesian(score float64, kktp float64) (band string, kktpStatus string) {
+	if kktp <= 0 {
+		kktp = 75
+	}
+	switch {
+	case score >= 90:
+		band = "Sangat Baik"
+	case score >= 80:
+		band = "Baik"
+	case score >= kktp:
+		band = "Cukup Baik (Tuntas KKTP)"
+	default:
+		band = "Perlu Bimbingan"
+	}
+	if score >= kktp {
+		kktpStatus = "Melampaui/Mencapai KKTP"
+	} else {
+		kktpStatus = "Belum Mencapai KKTP"
+	}
+	return band, kktpStatus
+}
+
+// ComposeDeterministicCompetencyDescription produces a deterministic Indonesian Kurikulum Merdeka
+// achievement description for SD-SMP-SMA Fase A-F without invoking external AI.
+func (s *CopilotService) ComposeDeterministicCompetencyDescription(req CompetencyDescriptionRequest) string {
+	name := strings.TrimSpace(req.StudentName)
+	if name == "" {
+		name = "Peserta didik"
+	}
+	subject := strings.TrimSpace(req.SubjectName)
+	if subject == "" {
+		subject = "mata pelajaran ini"
+	}
+	kktp := req.KKTPThreshold
+	if kktp <= 0 {
+		kktp = 75
+	}
+
+	highest := strings.TrimSpace(req.HighestTPTitle)
+	lowest := strings.TrimSpace(req.LowestTPTitle)
+
+	masteryPhrase := "menunjukkan penguasaan yang baik"
+	if req.FinalScore >= 90 || (req.HighestTPScore != nil && *req.HighestTPScore >= 90) {
+		masteryPhrase = "menunjukkan penguasaan yang sangat baik"
+	} else if req.FinalScore < kktp && (req.HighestTPScore == nil || *req.HighestTPScore < kktp) {
+		masteryPhrase = "mulai menunjukkan pemahaman dasar"
+	}
+
+	parts := make([]string, 0, 2)
+	if highest != "" {
+		parts = append(parts, fmt.Sprintf("%s %s dalam %s.", name, masteryPhrase, strings.TrimRight(highest, ".")))
+	} else {
+		parts = append(parts, fmt.Sprintf("%s %s pada mata pelajaran %s.", name, masteryPhrase, subject))
+	}
+
+	if lowest != "" && !strings.EqualFold(lowest, highest) {
+		guidancePhrase := "perlu penguatan lebih lanjut"
+		if req.LowestTPScore != nil && *req.LowestTPScore < kktp {
+			guidancePhrase = "perlu bimbingan lebih lanjut"
+		}
+		parts = append(parts, fmt.Sprintf("Namun, %s dalam %s.", guidancePhrase, strings.TrimRight(lowest, ".")))
+	} else if highest != "" && req.FinalScore < kktp {
+		parts = append(parts, fmt.Sprintf("Perlu bimbingan lebih lanjut untuk memantapkan capaian kompetensi pada %s.", strings.TrimRight(highest, ".")))
+	} else if highest != "" {
+		parts = append(parts, "Pertahankan konsistensi belajar dan terus kembangkan pemahaman pada materi lanjutan.")
+	}
+
+	return strings.Join(parts, " ")
+}
+
+// GenerateCompetencyDescription generates an SD-SMP-SMA subject competency achievement description.
+// Enforces UU PDP PII de-identification via ScrubPII before any outbound LLM call and restores
+// [NAMA_SISWA] locally via RestoreStudentName. Falls back deterministically if AI is disabled or fails.
+func (s *CopilotService) GenerateCompetencyDescription(ctx context.Context, req CompetencyDescriptionRequest) (string, bool) {
+	if s == nil || !s.Config.Enabled || strings.TrimSpace(s.Config.APIKey) == "" {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	piiCtx := PIIContext{
+		StudentName: req.StudentName,
+		Nickname:    req.StudentNickname,
+		NIS:         req.NIS,
+		NISN:        req.NISN,
+		ExtraNames:  req.ExtraNames,
+	}
+
+	scoreBand, kktpStatus := scoreBandIndonesian(req.FinalScore, req.KKTPThreshold)
+	scrubbedSubject := ScrubPII(req.SubjectName, piiCtx)
+	scrubbedHighest := ScrubPII(req.HighestTPTitle, piiCtx)
+	scrubbedLowest := ScrubPII(req.LowestTPTitle, piiCtx)
+	scrubbedMastered := ScrubPIISlice(req.MasteredTPs, piiCtx)
+	scrubbedGuidance := ScrubPIISlice(req.GuidanceTPs, piiCtx)
+	scrubbedNotes := ScrubPII(req.TeacherNotes, piiCtx)
+
+	userPrompt := BuildCompetencyPrompt(
+		scrubbedSubject,
+		req.Jenjang,
+		req.Fase,
+		scoreBand,
+		kktpStatus,
+		scrubbedHighest,
+		scrubbedLowest,
+		scrubbedMastered,
+		scrubbedGuidance,
+		scrubbedNotes,
+	)
+
+	bodyPayload := openAIChatRequest{
+		Model: s.Config.Model,
+		Messages: []openAIChatMessage{
+			{Role: "system", Content: KurmerFormalCompetencyPrompt},
+			{Role: "user", Content: userPrompt},
+		},
+		Temperature: 0.4,
+		MaxTokens:   300,
+	}
+
+	jsonBytes, err := json.Marshal(bodyPayload)
+	if err != nil {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Config.Endpoint, bytes.NewBuffer(jsonBytes))
+	if err != nil {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+s.Config.APIKey)
+
+	resp, err := s.HTTPClient.Do(httpReq)
+	if resp != nil && resp.Body != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil || resp == nil || resp.StatusCode != http.StatusOK {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	var chatResp openAIChatResponse
+	if err := json.Unmarshal(respBytes, &chatResp); err != nil || len(chatResp.Choices) == 0 {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	rawGenerated := strings.TrimSpace(chatResp.Choices[0].Message.Content)
+	if rawGenerated == "" {
+		return s.ComposeDeterministicCompetencyDescription(req), false
+	}
+
+	finalDesc := s.RestoreStudentName(rawGenerated, req.StudentName)
+	return finalDesc, true
+}

@@ -393,9 +393,41 @@ paths:
     get:
       tags: [reports]
       security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
-      summary: Preview the student report using the same assembled data as PDF output
+      summary: Preview the student report using the same assembled data as PDF output (supports A4 & F4 for SD-SMP-SMA v2)
       produces: [text/html]
-      responses: { '200': { description: HTML report preview }, '404': { description: Report data not found } }
+      parameters:
+        - { in: path, name: student_id, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer, enum: [1, 2] }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: paper, required: false, type: string, enum: [a4, f4], default: a4 }
+      responses: { '200': { description: HTML report preview }, '400': { description: Invalid query or paper size }, '404': { description: Report data not found } }
+
+  /reports/students/{student_id}/pdf:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Export a single student report card PDF (supports A4 210x297mm & F4 215x330mm)
+      produces: [application/pdf]
+      parameters:
+        - { in: path, name: student_id, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer, enum: [1, 2] }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: paper, required: false, type: string, enum: [a4, f4], default: a4 }
+      responses: { '200': { description: PDF report card }, '400': { description: Invalid query or paper size }, '404': { description: Report data not found } }
+
+  /reports/students/{student_id}/snapshot:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Read structured student report snapshot (v2 SHA-256 verified when finalized, live preview when draft; siswa own only, orang_tua linked child only)
+      parameters:
+        - { in: path, name: student_id, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer, enum: [1, 2] }
+        - { in: query, name: academic_year, required: true, type: string }
+      responses:
+        '200': { description: Structured snapshot payload with snapshot_hash and snapshot_verified }
+        '403': { description: Forbidden (e.g. cbt_exam token scope) }
+        '404': { description: Student not found }
 
   /reports/students/{student_id}/docx:
     get:
@@ -1100,14 +1132,14 @@ paths:
   /reports/classes/{class_id}/pdf:
     get:
       tags: [reports]
-      security: [{ ApiKeyAuth: [] }]
-      summary: Export class report PDF (batch)
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Export class report PDF (batch, supports A4 & F4)
       produces: [application/pdf]
       parameters:
         - in: path
           name: class_id
           required: true
-          type: integer
+          type: string
         - in: query
           name: semester
           required: true
@@ -1116,13 +1148,19 @@ paths:
           name: academic_year
           required: true
           type: string
-      responses: { '200': { description: OK } }
+        - in: query
+          name: paper
+          required: false
+          type: string
+          enum: [a4, f4]
+          default: a4
+      responses: { '200': { description: OK }, '400': { description: Invalid paper size or query } }
 
   /reports/classes/{class_id}/finalize-ready:
     post:
       tags: [reports]
       security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
-      summary: Finalize class reports only when every required checklist item is complete
+      summary: Finalize class reports (super_admin, admin, or homeroom wali_kelas for own class); creates immutable SHA-256 Snapshot v2 for SD-SMP-SMA
       parameters:
         - in: path
           name: class_id
@@ -1138,13 +1176,14 @@ paths:
           type: string
       responses:
         '200': { description: Finalized }
+        '403': { description: Forbidden (not homeroom teacher of class) }
         '422': { description: Report checklist is incomplete }
 
   /reports/classes/{class_id}/checklist:
     get:
       tags: [reports]
       security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
-      summary: Get finalization readiness checklist per student
+      summary: Get finalization readiness checklist per student (SD-SMP-SMA Kurikulum Merdeka v2 or PAUD v1)
       parameters:
         - in: path
           name: class_id
@@ -1165,7 +1204,7 @@ paths:
     post:
       tags: [reports]
       security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
-      summary: Unlock a finalized report card for correction; admin/super_admin only and reason required
+      summary: Unlock a finalized report card for correction; admin/super_admin only and non-empty reason required (append-only audit_logs)
       parameters:
         - in: path
           name: student_id
@@ -1190,7 +1229,114 @@ paths:
               reason: { type: string }
       responses:
         '200': { description: Unlocked }
+        '403': { description: Forbidden (admin or super_admin only) }
         '404': { description: Finalized report card not found }
+        '422': { description: Non-empty reason is required }
+
+  /reports/p5-projects:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List P5 / Kokurikuler projects for a class and term
+      parameters:
+        - { in: query, name: class_id, required: true, type: string }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer, enum: [1, 2] }
+      responses: { '200': { description: OK } }
+    post:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create P5 / Kokurikuler project (homeroom wali_kelas or admin; 423 Locked when finalized)
+      responses: { '201': { description: Created }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
+
+  /reports/p5-projects/{id}:
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update P5 / Kokurikuler project (423 Locked when finalized)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '404': { description: Not found }, '423': { description: Locked } }
+    delete:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Soft-delete P5 / Kokurikuler project (423 Locked when finalized)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '204': { description: Deleted }, '403': { description: Forbidden }, '404': { description: Not found }, '423': { description: Locked } }
+
+  /reports/p5-projects/{id}/assessments:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List P5 student assessments for a project
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: OK }, '404': { description: Not found } }
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upsert P5 student assessments (ratings BB|MB|BSH|SAB; 423 Locked when finalized)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
+
+  /reports/p5-projects/{id}/assessments/bulk:
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk upsert P5 student assessments (ratings BB|MB|BSH|SAB; 423 Locked when finalized)
+      parameters:
+        - { in: path, name: id, required: true, type: string }
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
+
+  /reports/extracurriculars:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List student extracurricular records for class or student and term
+      parameters:
+        - { in: query, name: class_id, required: false, type: string }
+        - { in: query, name: student_id, required: false, type: string }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer, enum: [1, 2] }
+      responses: { '200': { description: OK } }
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk upsert student extracurriculars (predicate Sangat Baik|Baik|Cukup|Kurang; 423 Locked when finalized)
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
+
+  /reports/extracurriculars/bulk:
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk upsert student extracurriculars (423 Locked when finalized)
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
+
+  /reports/promotions:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List student promotion / graduation decisions for class or student and term
+      parameters:
+        - { in: query, name: class_id, required: false, type: string }
+        - { in: query, name: student_id, required: false, type: string }
+        - { in: query, name: academic_year, required: true, type: string }
+        - { in: query, name: semester, required: true, type: integer, enum: [1, 2] }
+      responses: { '200': { description: OK } }
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upsert promotion / graduation decisions (grades 6/9/12 lulus|tidak_lulus only; others naik_kelas|tinggal_kelas only; 423 Locked when finalized)
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
+
+  /reports/promotions/bulk:
+    put:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk upsert promotion / graduation decisions (423 Locked when finalized)
+      responses: { '200': { description: OK }, '403': { description: Forbidden }, '422': { description: Validation error }, '423': { description: Locked } }
 
   /audit-logs:
     get:
@@ -1801,6 +1947,395 @@ paths:
       responses:
         '200': { description: Synced (returns synced_count, locked_count, locked_student_ids) }
         '423': { description: Target report card(s) finalized and locked }
+
+  /cbt/questions:
+    get:
+      tags: [cbt-questions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List school CBT question bank with filters (subject_id, learning_objective_id, question_type, difficulty, q)
+      responses:
+        '200': { description: Paginated question bank list }
+    post:
+      tags: [cbt-questions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create CBT question (mcq_single, mcq_multi, true_false, short_answer, essay) with HTML sanitization & media binding
+      responses:
+        '201': { description: Created }
+        '422': { description: Validation error }
+
+  /cbt/questions/{id}:
+    put:
+      tags: [cbt-questions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update CBT question (409 if used in an active in_progress attempt)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Updated }
+        '409': { description: Question is currently in an active attempt }
+    delete:
+      tags: [cbt-questions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Soft-delete CBT question (409 if referenced by published/active exam)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Deleted }
+        '409': { description: Question is referenced by published/active exam }
+
+  /cbt/classrooms/{ta_id}/exams:
+    get:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List CBT exams for a teaching assignment (learners see only published/closed)
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+    post:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create draft CBT exam for a teaching assignment
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '201': { description: Created }
+
+  /cbt/exams/{id}:
+    get:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Get CBT exam details (teachers receive config+items+stats; learners receive sanitized metadata without questions/keys)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+        '403': { description: Token-session target exam mismatch }
+    put:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update CBT exam configuration or publish/close (422 if publishing with 0 questions; 409 on breaking edits after attempts exist)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Updated }
+        '409': { description: Breaking edit blocked once attempts exist }
+        '422': { description: Validation error or publishing with 0 questions }
+
+  /cbt/exams/{id}/questions:
+    put:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Attach, reorder, and assign points to CBT exam questions (409 if attempts exist)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Updated exam question list }
+        '409': { description: Attempts already exist }
+
+  /cbt/exams/{id}/token-session:
+    post:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create single-use cbt_exam StudentAccessSession bound to exam and optionally generate one-time printable access cards (Cache-Control no-store)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '201': { description: CBT token session created with optional printable cards }
+
+  /cbt/exams/{id}/attempts:
+    get:
+      tags: [cbt-exams]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Proctor monitor listing student attempts (auto-sweeps expired in_progress attempts past grace)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Attempt monitor list }
+    post:
+      tags: [cbt-runner]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Start or idempotently resume student CBT attempt (returns answer-key-stripped StudentCBTQuestionDTO[])
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Resumed active attempt }
+        '201': { description: Created new attempt }
+        '403': { description: Not open, not enrolled, or missing required cbt_exam token }
+        '409': { description: Closed or max_attempts reached }
+
+  /cbt/exams/{id}/essay-queue:
+    get:
+      tags: [cbt-grading]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List essay answers awaiting or completed manual grading for an exam
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Essay grading queue }
+
+  /cbt/attempts/{id}:
+    get:
+      tags: [cbt-runner]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Fetch student CBT attempt state with frozen shuffled question order and saved answers (auto-submits if expired past grace)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: OK }
+
+  /cbt/attempts/{id}/answers:
+    put:
+      tags: [cbt-runner]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: High-concurrency idempotent batched autosave with client_seq monotonicity guard (60 req/min/attempt_id)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Answers saved }
+        '409': { description: Attempt expired (auto_submitted) or already submitted }
+        '429': { description: Per-attempt rate limit exceeded }
+
+  /cbt/attempts/{id}/submit:
+    post:
+      tags: [cbt-runner]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently submit CBT attempt and run deterministic objective auto-grader
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Attempt submitted and auto-graded }
+
+  /cbt/attempts/{id}/result:
+    get:
+      tags: [cbt-runner]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Fetch CBT attempt result respecting show_result_mode and show_correct_answers
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Result payload (or result_hidden when gated) }
+        '409': { description: Attempt still in_progress }
+
+  /cbt/attempts/{id}/answers/{answer_id}/grade:
+    put:
+      tags: [cbt-grading]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Grade essay answer, atomically recalculate attempt score, flip status=graded when all essays done, and log audit entry
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+        - in: path
+          name: answer_id
+          required: true
+          type: string
+      responses:
+        '200': { description: Essay graded and attempt recalculated }
+        '422': { description: points_awarded out of range [0, max_points] or non-essay question }
+
+  /gradebook/weights:
+    get:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Resolve effective weighted gradebook configuration (TA override > school default > 30/40/30 system default)
+      parameters:
+        - in: query
+          name: teaching_assignment_id
+          type: string
+        - in: query
+          name: academic_year_id
+          type: string
+        - in: query
+          name: semester_id
+          type: string
+      responses:
+        '200': { description: Effective weight configuration and source }
+        '403': { description: Blocked for cbt_exam tokens }
+    put:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Upsert school-default (admin) or per-classroom (teacher/admin) gradebook weights and recalculate unlocked final grades
+      responses:
+        '200': { description: Weight configuration saved and unlocked subject final grades recalculated }
+        '422': { description: Weights do not sum to 100 or invalid rounding_mode/kktp_threshold }
+        '423': { description: Report card finalized; weight configuration locked }
+
+  /gradebook/classrooms/{ta_id}:
+    get:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Fetch weighted gradebook matrix for staff or strictly scoped own/child summary for siswa/orang_tua
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '200': { description: Classroom gradebook matrix or learner-scoped summary }
+        '403': { description: Blocked for cbt_exam tokens }
+        '404': { description: Classroom not found or unauthorized }
+
+  /gradebook/classrooms/{ta_id}/columns:
+    post:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create manual weighted gradebook column (formatif, sumatif, or sas_sat)
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '201': { description: Gradebook column created }
+        '422': { description: Invalid component, max_score, or column_weight }
+        '423': { description: All report cards in classroom finalized }
+
+  /gradebook/columns/{id}:
+    put:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Update gradebook column metadata and recalculate unlocked subject final grades
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Gradebook column updated }
+        '422': { description: Validation error or max_score below existing student raw_score }
+        '423': { description: Report card finalized; column locked }
+    delete:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Soft-delete gradebook column and recalculate unlocked subject final grades
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Gradebook column deleted }
+        '423': { description: Report card finalized; column locked }
+
+  /gradebook/classrooms/{ta_id}/scores/bulk:
+    put:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Bulk upsert gradebook scores with 0..max_score validation, deterministic normalization, and atomic subject final grade recalculation
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '200': { description: Scores saved and final grades recalculated }
+        '422': { description: Score out of range or invalid column/student }
+        '423': { description: Report card finalized; scores locked }
+
+  /gradebook/classrooms/{ta_id}/sync-lms:
+    post:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently sync graded LMS assignments and submissions into weighted gradebook columns/scores
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '200': { description: LMS assignments synced with audit log }
+        '423': { description: Report card finalized; sync locked }
+
+  /gradebook/classrooms/{ta_id}/sync-cbt:
+    post:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Sweep expired CBT attempts and idempotently sync CBT exam scores (highest or latest policy) into weighted gradebook
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '200': { description: CBT exams synced with audit log }
+        '422': { description: Invalid policy }
+        '423': { description: Report card finalized; sync locked }
+
+  /gradebook/classrooms/{ta_id}/descriptions/generate:
+    post:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Generate SD-SMP-SMA Kurikulum Merdeka competency achievement descriptions from TP scores (deterministic or UU PDP PII-scrubbed AI)
+      parameters:
+        - in: path
+          name: ta_id
+          required: true
+          type: string
+      responses:
+        '200': { description: Competency descriptions generated }
+        '423': { description: Report card finalized; descriptions locked }
+
+  /gradebook/subject-grades/{id}/description:
+    put:
+      tags: [gradebook]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Manually edit subject competency description (max 5000 chars) or reset_to_default
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Competency description updated or reset }
+        '422': { description: Exceeds 5000 characters or missing final_description }
+        '423': { description: Report card finalized; description locked }
 
 
 definitions:

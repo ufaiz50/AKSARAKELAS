@@ -412,6 +412,23 @@ func MediaUploadRateLimiter(store *RateLimitStore) gin.HandlerFunc {
 	return WindowRateLimiter(store, "media_upload", 30, time.Minute, UserOrIPKey)
 }
 
+// CBTAutosaveRateLimiter builds a NAT-safe per-attempt CBT autosave limiter
+// (60 req/min/attempt_id) so 300+ students behind 1 school IP never throttle each other.
+func CBTAutosaveRateLimiter(store *RateLimitStore) gin.HandlerFunc {
+	return WindowRateLimiter(store, "cbt_autosave", 60, time.Minute, func(c *gin.Context) string {
+		if id := strings.TrimSpace(c.Param("id")); id != "" {
+			return "att:" + id
+		}
+		return UserOrIPKey(c)
+	})
+}
+
+// GradebookDescriptionRateLimiter builds a per-user limiter (10 req/min/user)
+// for gradebook competency description generation endpoints (F3-AUD-07).
+func GradebookDescriptionRateLimiter(store *RateLimitStore) gin.HandlerFunc {
+	return WindowRateLimiter(store, "gradebook_desc_gen", 10, time.Minute, UserOrIPKey)
+}
+
 // RateLimiter preserves backward compatibility with token-bucket rate limiting while returning JSON 429 + Retry-After.
 func RateLimiter(r rate.Limit, b int) gin.HandlerFunc {
 	type clientLimiter struct {

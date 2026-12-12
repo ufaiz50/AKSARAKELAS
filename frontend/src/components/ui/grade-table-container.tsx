@@ -7,7 +7,7 @@ export function GradeTableContainer({ children, className = "" }: { children: Re
   return (
     <div
       data-testid="grade-table-scroll"
-      className={`max-h-[calc(100vh-13rem)] min-h-[240px] overflow-auto overscroll-contain rounded-2xl bg-white shadow-xs ring-1 ring-slate-200 ${className}`}
+      className={`max-h-[calc(100vh-13rem)] min-h-[240px] overflow-auto overscroll-contain rounded-2xl bg-white shadow-xs ring-1 ring-[#E7DFD3] ${className}`}
     >
       {children}
     </div>
@@ -34,7 +34,7 @@ export function AutosaveStatus({
       aria-live="polite"
       className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold transition duration-150 ${
         status === "saved" ? "text-emerald-700" :
-        status === "saving" ? "text-indigo-600" :
+        status === "saving" ? "text-[#C2410C]" :
         status === "error" ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200" :
         status === "locked" ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200" :
         "text-slate-400"
@@ -62,20 +62,20 @@ export function GradeTableSkeleton({ rows = 5, columns = 3 }: { rows?: number; c
   return (
     <table className="w-full min-w-[720px] text-left text-sm" aria-busy="true">
       <thead>
-        <tr className="bg-slate-50/95">
+        <tr className="bg-[#F4EDE2]/95">
           {Array.from({ length: columns }, (_, col) => (
-            <th key={`head-${col}`} className="border-b border-slate-200 px-3.5 py-3">
-              <span className="block h-3 w-24 animate-pulse rounded bg-slate-200" />
+            <th key={`head-${col}`} className="border-b border-[#E7DFD3] px-3.5 py-3">
+              <span className="block h-3 w-24 animate-pulse rounded bg-[#E7DFD3]" />
             </th>
           ))}
         </tr>
       </thead>
       <tbody>
         {Array.from({ length: rows }, (_, row) => (
-          <tr key={`skeleton-${row}`} className="odd:bg-white even:bg-slate-50/40">
+          <tr key={`skeleton-${row}`} className="odd:bg-white even:bg-[#FAF7F2]/50">
             {Array.from({ length: columns }, (_, col) => (
-              <td key={`cell-${row}-${col}`} className="border-b border-slate-100 px-3.5 py-3">
-                <span className="block h-4 w-full max-w-[180px] animate-pulse rounded bg-slate-100" />
+              <td key={`cell-${row}-${col}`} className="border-b border-[#F4EDE2] px-3.5 py-3">
+                <span className="block h-4 w-full max-w-[180px] animate-pulse rounded bg-[#F4EDE2]" />
               </td>
             ))}
           </tr>

@@ -343,7 +343,7 @@ export function MaterialsTab({
         className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition ${
           selected
             ? "border-emerald-300 bg-emerald-50/50"
-            : "border-slate-200 bg-white hover:border-slate-300"
+            : "border-[#E7DFD3] bg-white hover:border-slate-300"
         }`}
       >
         <button
@@ -386,7 +386,7 @@ export function MaterialsTab({
               type="button"
               onClick={() => openEditMaterial(mat)}
               title="Edit materi"
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-emerald-700"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 hover:bg-slate-50 hover:text-[#9A3412]"
             >
               <Edit3 className="size-3.5" />
             </button>
@@ -398,7 +398,7 @@ export function MaterialsTab({
                 }
               }}
               title="Hapus materi"
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -428,7 +428,7 @@ export function MaterialsTab({
             <button
               type="button"
               onClick={() => setShowProgressModal(true)}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <Users className="size-4 text-indigo-600" />
               Progres Siswa
@@ -439,7 +439,7 @@ export function MaterialsTab({
               <button
                 type="button"
                 onClick={openCreateModule}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
               >
                 <FolderPlus className="size-4 text-emerald-700" />
                 Tambah Modul
@@ -447,7 +447,7 @@ export function MaterialsTab({
               <button
                 type="button"
                 onClick={() => openCreateMaterial("")}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
               >
                 <Plus className="size-4" />
                 Tambah Materi
@@ -480,7 +480,7 @@ export function MaterialsTab({
                 return (
                   <div
                     key={mod.id}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                    className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white"
                   >
                     <div className="flex items-center justify-between gap-2 bg-slate-50/80 px-4 py-3">
                       <button
@@ -501,7 +501,7 @@ export function MaterialsTab({
                               {mod.title}
                             </span>
                             {!mod.is_published && (
-                              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <span className="rounded border border-[#E7DFD3] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                                 Draf
                               </span>
                             )}
@@ -518,7 +518,7 @@ export function MaterialsTab({
                             type="button"
                             onClick={() => openCreateMaterial(mod.id)}
                             title="Tambah materi ke modul ini"
-                            className="inline-flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-emerald-700 hover:bg-emerald-50"
+                            className="inline-flex size-7 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-emerald-700 hover:bg-[#FFF3EB]"
                           >
                             <Plus className="size-3.5" />
                           </button>
@@ -526,7 +526,7 @@ export function MaterialsTab({
                             type="button"
                             onClick={() => openEditModule(mod)}
                             title="Edit modul"
-                            className="inline-flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            className="inline-flex size-7 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 hover:bg-slate-50"
                           >
                             <Edit3 className="size-3.5" />
                           </button>
@@ -538,7 +538,7 @@ export function MaterialsTab({
                               }
                             }}
                             title="Hapus modul"
-                            className="inline-flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                            className="inline-flex size-7 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                           >
                             <Trash2 className="size-3.5" />
                           </button>
@@ -567,7 +567,7 @@ export function MaterialsTab({
               })}
 
               {groupedMaterials.ungrouped.length > 0 && (
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white">
                   <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                     Materi Umum
                   </div>
@@ -583,7 +583,7 @@ export function MaterialsTab({
         {/* Material Reader Pane */}
         <div className="lg:col-span-7">
           {activeMaterial ? (
-            <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <div className="sticky top-24 rounded-2xl border border-[#E7DFD3] bg-white p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div className="min-w-0 flex-1">
                   <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
@@ -610,7 +610,7 @@ export function MaterialsTab({
                     className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                       completedIds[activeMaterial.id]
                         ? "border border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "bg-emerald-700 text-white hover:bg-emerald-800"
+                        : "bg-[#C2410C] text-white hover:bg-[#9A3412]"
                     }`}
                   >
                     <CheckCircle2 className="size-4" />
@@ -680,7 +680,7 @@ export function MaterialsTab({
                 {activeMaterial.media_object_id && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                      <FileText className="size-4 text-emerald-700" />
+                      <FileText className="size-4 text-[#C2410C]" />
                       Berkas Lampiran Materi
                     </div>
                     <button
@@ -691,7 +691,7 @@ export function MaterialsTab({
                           activeMaterial.title.replace(/[^a-zA-Z0-9_-]/g, "_"),
                         )
                       }
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
                     >
                       <Download className="size-3.5" />
                       Unduh Berkas
@@ -701,7 +701,7 @@ export function MaterialsTab({
               </div>
             </div>
           ) : (
-            <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center">
+            <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-[#E7DFD3] bg-white px-6 py-12 text-center">
               <BookOpen className="mb-3 size-7 text-slate-400" />
               <p className="text-sm font-bold text-slate-800">Pilih materi untuk dibaca</p>
               <p className="mt-1 max-w-sm text-xs text-slate-500">
@@ -720,7 +720,7 @@ export function MaterialsTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="w-full max-w-lg rounded-2xl border border-[#E7DFD3] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 className="text-base font-bold text-slate-900">
                 {editingMod ? "Edit Modul" : "Tambah Modul Baru"}
@@ -787,7 +787,7 @@ export function MaterialsTab({
                     type="checkbox"
                     checked={modPublished}
                     onChange={(e) => setModPublished(e.target.checked)}
-                    className="size-4 accent-emerald-700"
+                    className="size-4 accent-[#C2410C]"
                   />
                   Tampilkan ke Siswa
                 </label>
@@ -803,7 +803,7 @@ export function MaterialsTab({
                 <button
                   type="submit"
                   disabled={saveModuleMutation.isPending}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                 >
                   {saveModuleMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
                   Simpan Modul
@@ -821,8 +821,8 @@ export function MaterialsTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#E7DFD3] bg-white shadow-xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E7DFD3] bg-white px-5 py-4">
               <h3 className="text-base font-bold text-slate-900">
                 {editingMat ? "Edit Materi" : "Tambah Materi Pembelajaran"}
               </h3>
@@ -980,7 +980,7 @@ export function MaterialsTab({
                       Hapus
                     </button>
                   )}
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-[#FFEDD5]">
                     {uploadingFile ? (
                       <Loader2 className="size-3.5 animate-spin" />
                     ) : (
@@ -1012,7 +1012,7 @@ export function MaterialsTab({
                 <button
                   type="submit"
                   disabled={saveMaterialMutation.isPending || uploadingFile}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                 >
                   {saveMaterialMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
                   Simpan Materi
@@ -1030,7 +1030,7 @@ export function MaterialsTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl flex flex-col">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white shadow-xl flex flex-col">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Progres Belajar Siswa</h3>
@@ -1049,7 +1049,7 @@ export function MaterialsTab({
             <div className="flex-1 overflow-y-auto">
               {progressQuery.isLoading ? (
                 <div className="flex items-center justify-center py-12 text-xs text-slate-500">
-                  <Loader2 className="mr-2 size-4 animate-spin text-emerald-700" />
+                  <Loader2 className="mr-2 size-4 animate-spin text-[#C2410C]" />
                   Memuat progres siswa...
                 </div>
               ) : (progressQuery.data?.students ?? []).length === 0 ? (

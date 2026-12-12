@@ -23,7 +23,7 @@ type FilterableSelectProps = {
   "aria-describedby"?: string;
 };
 
-const defaultSelectClass = "min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition duration-150 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:text-slate-500";
+const defaultSelectClass = "min-h-11 w-full rounded-xl border border-[#E7DFD3] bg-white px-3 py-2 text-sm font-medium text-[#1C1917] outline-none transition duration-150 focus:border-[#C2410C] focus:ring-2 focus:ring-[#C2410C]/20 disabled:bg-[#F4EDE2] disabled:text-[#78716C]";
 
 export function FilterableSelect({
   value,

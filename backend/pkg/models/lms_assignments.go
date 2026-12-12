@@ -11,6 +11,9 @@ const (
 	LMSAssignmentStatusPublished = "published"
 	LMSAssignmentStatusClosed    = "closed"
 
+	LMSAssignmentCategoryFormatif = "formatif"
+	LMSAssignmentCategorySumatif  = "sumatif"
+
 	LMSSubmissionStatusDraft             = "draft"
 	LMSSubmissionStatusSubmitted         = "submitted"
 	LMSSubmissionStatusLate              = "late"
@@ -20,11 +23,13 @@ const (
 
 type LMSAssignment struct {
 	UUIDPrimaryKey
-	SchoolID             string         `json:"school_id" gorm:"type:uuid;not null;index:idx_lms_assignments_school_ta_status"`
-	TeachingAssignmentID string         `json:"teaching_assignment_id" gorm:"type:uuid;not null;index:idx_lms_assignments_school_ta_status"`
+	SchoolID             string         `json:"school_id" gorm:"type:uuid;not null;index:idx_lms_assignments_school_ta_status;index:idx_lms_assignments_school_ta_cat"`
+	TeachingAssignmentID string         `json:"teaching_assignment_id" gorm:"type:uuid;not null;index:idx_lms_assignments_school_ta_status;index:idx_lms_assignments_school_ta_cat"`
 	ModuleID             *string        `json:"module_id,omitempty" gorm:"type:uuid"`
 	Title                string         `json:"title" gorm:"type:varchar(255);not null"`
 	InstructionsHTML     string         `json:"instructions_html,omitempty" gorm:"type:text"`
+	AssessmentCategory   string         `json:"assessment_category" gorm:"type:varchar(16);not null;default:'formatif';index:idx_lms_assignments_school_ta_cat"`
+	LearningObjectiveID  *string        `json:"learning_objective_id,omitempty" gorm:"type:uuid"`
 	MaxScore             float64        `json:"max_score" gorm:"type:numeric(6,2);not null;default:100"`
 	DueAt                *time.Time     `json:"due_at,omitempty"`
 	AllowLate            bool           `json:"allow_late" gorm:"not null;default:false"`

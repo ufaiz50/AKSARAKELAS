@@ -285,9 +285,9 @@ class AppSession extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      // Token-session siswa dibatasi ke allowlist LMS & jadwal (F2-SEC-01):
+      // Token-session siswa dibatasi ke allowlist LMS / CBT (F2-SEC-01 & F3-SEC-01):
       // jangan memanggil /schools, /schools/profile, /me, /students, /grades, atau /reports.
-      if (apiClient.isTokenSession) {
+      if (apiClient.isTokenSession || apiClient.isCbtExamSession) {
         return;
       }
       if (apiClient.isSuperAdmin) {

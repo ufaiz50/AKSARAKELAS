@@ -292,9 +292,76 @@ func findCallerUser(db database.Database, c *gin.Context, username string) (mode
 var (
 	reAvatarMediaStream = regexp.MustCompile(`^/api/v1/media/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/stream$`)
 	reAvatarDataURL     = regexp.MustCompile(`^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$`)
+	reSchoolLogoDataURL = regexp.MustCompile(`(?i)^data:image/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$`)
 )
 
 const maxAvatarDecodedBytes = 2 << 20 // 2 MB
+
+// validateSchoolLogoValue enforces F3-AUD-06 on School.Logo and report image URLs:
+// allows empty string, private /api/v1/media/<uuid>/stream URL, or base64 data:image/(png|jpeg|jpg|webp)
+// verified against file magic bytes and capped at 2 MB decoded. Rejects SVG, javascript:, external URLs, and HTML/script payloads.
+func validateSchoolLogoValue(raw string) (int, string) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, ""
+	}
+	if reAvatarMediaStream.MatchString(trimmed) {
+		return 0, ""
+	}
+	m := reSchoolLogoDataURL.FindStringSubmatch(trimmed)
+	if len(m) != 3 {
+		return http.StatusUnsupportedMediaType, "format logo tidak didukung; hanya PNG, JPEG, WEBP, atau URL media internal yang diperbolehkan"
+	}
+	declaredType := strings.ToLower(m[1])
+	if declaredType == "jpg" {
+		declaredType = "jpeg"
+	}
+	declaredType = "image/" + declaredType
+	b64Payload := strings.Join(strings.Fields(m[2]), "")
+	if len(b64Payload) > 2_800_000 {
+		return http.StatusRequestEntityTooLarge, "logo terlalu besar, maksimal 2 MB"
+	}
+	decoded, err := base64.StdEncoding.DecodeString(b64Payload)
+	if err != nil {
+		decoded, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(b64Payload, "="))
+		if err != nil {
+			return http.StatusUnsupportedMediaType, "logo base64 tidak valid"
+		}
+	}
+	if len(decoded) == 0 {
+		return http.StatusUnsupportedMediaType, "logo kosong"
+	}
+	if len(decoded) > maxAvatarDecodedBytes {
+		return http.StatusRequestEntityTooLarge, "logo terlalu besar, maksimal 2 MB"
+	}
+	headLen := len(decoded)
+	if headLen > 512 {
+		headLen = 512
+	}
+	headLower := strings.ToLower(string(bytes.TrimSpace(decoded[:headLen])))
+	if strings.Contains(headLower, "<svg") || strings.Contains(headLower, "<html") || strings.Contains(headLower, "<!doctype html") || strings.Contains(headLower, "<script") {
+		return http.StatusUnsupportedMediaType, "konten markup atau script tidak diperbolehkan pada logo"
+	}
+	detected := http.DetectContentType(decoded[:headLen])
+	switch declaredType {
+	case "image/jpeg":
+		if len(decoded) < 3 || decoded[0] != 0xFF || decoded[1] != 0xD8 || decoded[2] != 0xFF || detected != "image/jpeg" {
+			return http.StatusUnsupportedMediaType, "magic bytes logo tidak cocok dengan gambar JPEG"
+		}
+	case "image/png":
+		pngSig := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+		if len(decoded) < 8 || !bytes.Equal(decoded[:8], pngSig) || detected != "image/png" {
+			return http.StatusUnsupportedMediaType, "magic bytes logo tidak cocok dengan gambar PNG"
+		}
+	case "image/webp":
+		if len(decoded) < 12 || !bytes.Equal(decoded[:4], []byte("RIFF")) || !bytes.Equal(decoded[8:12], []byte("WEBP")) || detected != "image/webp" {
+			return http.StatusUnsupportedMediaType, "magic bytes logo tidak cocok dengan gambar WEBP"
+		}
+	default:
+		return http.StatusUnsupportedMediaType, "format logo tidak didukung"
+	}
+	return 0, ""
+}
 
 // validateAvatarValue enforces SEC-17 on user profile avatars:
 // allows empty string, private /api/v1/media/<uuid>/stream URL, or base64 data:image/(jpeg|png|webp)

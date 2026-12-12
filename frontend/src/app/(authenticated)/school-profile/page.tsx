@@ -415,7 +415,7 @@ export default function SchoolProfilePage() {
                   }))
                 }
                 className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
-                  form.report_watermark_enabled ? "bg-emerald-600" : "bg-slate-300"
+                  form.report_watermark_enabled ? "bg-[#C2410C]" : "bg-slate-300"
                 }`}
               >
                 <span className="sr-only">Tampilkan Watermark Logo</span>

@@ -515,7 +515,7 @@ export default function ClassesPage() {
                     <>
                       <Link
                         href={`/classes/${getEntityId(k)}/assessment-groups`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-[#FFEDD5]"
                       >
                         <Layers className="size-3" /> Kelompok Penilaian
                       </Link>

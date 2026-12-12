@@ -437,37 +437,75 @@ func (r *studentTokenRepository) CreateSession(c *gin.Context) {
 	}
 
 	taID := normalizeOptionalID(req.TeachingAssignmentID)
-	if taID != nil {
-		if !isValidUUID(*taID) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid teaching_assignment_id"})
-			return
-		}
-		allowed, ta, err := CanManageTeachingAssignment(ctxDB, actor, *taID)
-		if err != nil || !allowed || ta == nil {
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: not authorized for teaching_assignment_id"})
-			return
-		}
-		if strings.TrimSpace(ta.ClassID) != strings.TrimSpace(req.ClassID) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "teaching_assignment_id does not belong to class_id"})
-			return
-		}
-	} else if !auth.IsAdminLike(actor.Role) {
-		allowed, err := CanManageHomeroomClass(ctxDB, actor, req.ClassID)
-		if err != nil || !allowed {
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: homeroom teacher, admin, or teaching_assignment_id required"})
-			return
-		}
-	}
-
 	targetID := normalizeOptionalID(req.TargetEntityID)
-	if targetID != nil && !isValidUUID(*targetID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid target_entity_id"})
-		return
-	}
-
+	targetEntityType := strings.TrimSpace(req.TargetEntityType)
 	allowMulti := true
 	if req.AllowMultiRedeem != nil {
 		allowMulti = *req.AllowMultiRedeem
+	}
+
+	if sessionType == models.SessionTypeCBTExam {
+		// F3-AUD-02: Strict CBT exam binding, authorization, class match, and single-use enforcement.
+		if targetID == nil || !isValidUUID(*targetID) {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "target_entity_id (UUID ujian CBT) wajib diisi untuk session_type cbt_exam"})
+			return
+		}
+		if req.AllowMultiRedeem != nil && *req.AllowMultiRedeem {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "allow_multi_redeem harus false untuk sesi ujian CBT (single-use)"})
+			return
+		}
+		var exam models.CBTExam
+		if err := ctxDB.Where("id = ? AND school_id = ?", *targetID, *schoolID).First(&exam).Error(); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "cbt exam not found in school"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load cbt exam"})
+			return
+		}
+		allowed, examTA, err := CanManageTeachingAssignment(ctxDB, actor, exam.TeachingAssignmentID)
+		if err != nil || !allowed || examTA == nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: not authorized to manage this CBT exam"})
+			return
+		}
+		if strings.TrimSpace(examTA.ClassID) != strings.TrimSpace(req.ClassID) {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "cbt exam does not belong to class_id"})
+			return
+		}
+		if taID != nil && strings.TrimSpace(*taID) != strings.TrimSpace(exam.TeachingAssignmentID) {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "teaching_assignment_id does not match cbt exam"})
+			return
+		}
+		boundTAID := strings.TrimSpace(exam.TeachingAssignmentID)
+		taID = &boundTAID
+		targetEntityType = models.SessionTypeCBTExam
+		allowMulti = false
+	} else {
+		if taID != nil {
+			if !isValidUUID(*taID) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid teaching_assignment_id"})
+				return
+			}
+			allowed, ta, err := CanManageTeachingAssignment(ctxDB, actor, *taID)
+			if err != nil || !allowed || ta == nil {
+				c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: not authorized for teaching_assignment_id"})
+				return
+			}
+			if strings.TrimSpace(ta.ClassID) != strings.TrimSpace(req.ClassID) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "teaching_assignment_id does not belong to class_id"})
+				return
+			}
+		} else if !auth.IsAdminLike(actor.Role) {
+			allowed, err := CanManageHomeroomClass(ctxDB, actor, req.ClassID)
+			if err != nil || !allowed {
+				c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: homeroom teacher, admin, or teaching_assignment_id required"})
+				return
+			}
+		}
+		if targetID != nil && !isValidUUID(*targetID) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid target_entity_id"})
+			return
+		}
 	}
 
 	var createdBy *string
@@ -484,7 +522,7 @@ func (r *studentTokenRepository) CreateSession(c *gin.Context) {
 		ClassID:              strings.TrimSpace(req.ClassID),
 		TeachingAssignmentID: taID,
 		SessionType:          sessionType,
-		TargetEntityType:     strings.TrimSpace(req.TargetEntityType),
+		TargetEntityType:     targetEntityType,
 		TargetEntityID:       targetID,
 		Title:                title,
 		StartsAt:             startsAt,
@@ -1366,6 +1404,10 @@ func (r *studentTokenRepository) RedeemToken(c *gin.Context) {
 	}
 
 	schoolID := tok.SchoolID
+	targetEntityID := ""
+	if sess.TargetEntityID != nil {
+		targetEntityID = strings.TrimSpace(*sess.TargetEntityID)
+	}
 	accessToken, err := auth.GenerateStudentSessionToken(
 		student.ID,
 		sess.ID,
@@ -1373,6 +1415,8 @@ func (r *studentTokenRepository) RedeemToken(c *gin.Context) {
 		sess.SessionType,
 		&schoolID,
 		jwtExp,
+		sess.TargetEntityType,
+		targetEntityID,
 	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue session token"})
@@ -1402,6 +1446,8 @@ func (r *studentTokenRepository) RedeemToken(c *gin.Context) {
 			"id":                     sess.ID,
 			"title":                  sess.Title,
 			"session_type":           sess.SessionType,
+			"target_entity_type":     sess.TargetEntityType,
+			"target_entity_id":       sess.TargetEntityID,
 			"class_id":               sess.ClassID,
 			"teaching_assignment_id": sess.TeachingAssignmentID,
 			"expires_at":             sess.ExpiresAt,

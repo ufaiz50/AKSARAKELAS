@@ -11,6 +11,7 @@ import '../core/api_client.dart';
 import '../core/app_session.dart';
 import '../core/json_utils.dart';
 import '../widgets/common.dart';
+import 'cbt_exam_screen.dart';
 import 'report_preview_screen.dart';
 
 String _stripHtml(String raw) {
@@ -144,6 +145,7 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
   List<JsonMap> _materials = [];
   List<JsonMap> _announcements = [];
   List<JsonMap> _assignments = [];
+  List<JsonMap> _cbtExams = [];
   List<JsonMap> _attendanceSessions = [];
   final Set<String> _completedMaterialIds = {};
 
@@ -169,6 +171,9 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
       final results = await Future.wait<dynamic>([
         _client.getLmsClassroomDetail(widget.taId),
         _client.getLmsAssignments(widget.taId),
+        _client
+            .getClassroomCbtExams(widget.taId)
+            .catchError((_) => <JsonMap>[]),
       ]);
       final detail = results[0] as JsonMap;
       final classroom = jMap(detail['classroom']);
@@ -211,6 +216,7 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
         _materials = jList(detail['materials']);
         _announcements = jList(detail['announcements']);
         _assignments = results[1] as List<JsonMap>;
+        _cbtExams = results[2] as List<JsonMap>;
         _attendanceSessions = attSessions;
         _completedMaterialIds
           ..clear()
@@ -384,7 +390,7 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
     final clsName = jStr(_classroom['class_name'], widget.className);
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         backgroundColor: AppColors.slate50,
         appBar: AppBar(
@@ -412,8 +418,10 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
             ],
           ),
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFFA7F3D0),
+            unselectedLabelColor: Color(0xFFFFEDD5),
             indicatorColor: Colors.white,
             indicatorWeight: 3,
             labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
@@ -421,6 +429,7 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
               Tab(text: 'Stream'),
               Tab(text: 'Materi'),
               Tab(text: 'Tugas'),
+              Tab(text: 'Ujian / CBT'),
               Tab(text: 'Presensi'),
             ],
           ),
@@ -434,6 +443,7 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
                       _buildStreamTab(),
                       _buildMaterialsTab(),
                       _buildAssignmentsTab(),
+                      _buildCbtExamsTab(),
                       _buildAttendanceTab(),
                     ],
                   ),
@@ -763,6 +773,129 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
     );
   }
 
+  Widget _buildCbtExamsTab() {
+    if (_cbtExams.isEmpty) {
+      return EmptyState(
+        title: 'Belum ada kuis atau ujian CBT',
+        message: 'Kuis atau ujian CBT yang dipublikasikan guru akan tampil di sini.',
+        icon: Icons.quiz_outlined,
+        actionLabel: 'Muat Ulang',
+        onAction: _loadAll,
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadAll,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(14),
+        itemCount: _cbtExams.length,
+        itemBuilder: (_, idx) {
+          final ex = _cbtExams[idx];
+          final examId = entityId(ex);
+          final status = jStr(ex['status'], 'published');
+          final duration = jInt(ex['duration_minutes'], 60);
+          final category = jStr(ex['assessment_category'], 'formatif');
+          final requireToken = jBool(ex['require_session_token']);
+          final qCount = jInt(ex['question_count'], 0);
+
+          final catLabel = category == 'sas_sat'
+              ? 'SAS / SAT'
+              : category == 'sumatif'
+                  ? 'Sumatif'
+                  : 'Formatif';
+
+          return SoftCard(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    Pill(
+                      status == 'closed'
+                          ? 'Ditutup'
+                          : status == 'draft'
+                              ? 'Draf'
+                              : 'Aktif',
+                      tone: status == 'closed'
+                          ? toneRose
+                          : status == 'draft'
+                              ? toneNeutral
+                              : toneEmerald,
+                    ),
+                    Pill(catLabel, tone: toneIndigo),
+                    if (requireToken)
+                      const Pill(
+                        'Wajib Token CBT',
+                        tone: toneAmber,
+                        icon: Icons.key_rounded,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  jStr(ex['title'], 'Ujian CBT'),
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.slate900,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  qCount > 0
+                      ? '$duration menit · $qCount soal'
+                      : '$duration menit',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Jadwal: ${_shortDateTime(jStr(ex['opens_at']))} — ${_shortDateTime(jStr(ex['closes_at']))}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.slate500,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (_client.isSiswa && examId.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 48),
+                        backgroundColor: AppColors.emeraldDark,
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CbtExamScreen(
+                              examId: examId,
+                              client: _client,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: const Text('Mulai / Lanjutkan Ujian'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildAttendanceTab() {
     return RefreshIndicator(
       onRefresh: _loadAll,
@@ -813,7 +946,7 @@ class _LmsClassroomDetailScreenState extends State<LmsClassroomDetailScreen> {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFECFDF5),
+                              color: AppColors.terracottaSoft,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(Icons.event_available_rounded,

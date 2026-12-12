@@ -605,11 +605,38 @@ var reportTemplate = template.Must(template.New("report_card").Funcs(template.Fu
 </html>`))
 
 func (r *reportRepository) PreviewReportCardStudentHTML(c *gin.Context) {
+	paper, paperErr := parseReportPaperSize(c.Query("paper"))
+	if paperErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": paperErr.Error()})
+		return
+	}
+	resolved, status, err := r.resolveKurmerReportForStudent(c.Param("student_id"), c)
+	if err != nil {
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	if resolved.IsFinalized && !resolved.SnapshotVerified {
+		c.JSON(http.StatusConflict, gin.H{"error": "report snapshot integrity verification failed"})
+		return
+	}
+	if resolved.IsKurmer {
+		htmlOut, renderErr := renderKurmerV2HTML(resolved.Report, paper)
+		if renderErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to render report preview"})
+			return
+		}
+		setNoStoreReportHeaders(c)
+		c.Header("Content-Type", "text/html; charset=utf-8")
+		_, _ = c.Writer.WriteString(htmlOut)
+		return
+	}
+
 	view, status, err := r.buildReportView(c.Param("student_id"), c)
 	if err != nil {
 		c.JSON(status, gin.H{"error": err.Error()})
 		return
 	}
+	setNoStoreReportHeaders(c)
 	c.Header("Content-Type", "text/html; charset=utf-8")
 	if err := reportTemplate.Execute(c.Writer, view); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to render report preview"})
@@ -917,6 +944,11 @@ func (r *reportRepository) PrintReportCardClassPDF(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}
+	paper, paperErr := parseReportPaperSize(c.Query("paper"))
+	if paperErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": paperErr.Error()})
+		return
+	}
 
 	classID, err := resolveClassID(r.DB, schoolID, c.Param("class_id"))
 	if err != nil {
@@ -950,8 +982,24 @@ func (r *reportRepository) PrintReportCardClassPDF(c *gin.Context) {
 		return
 	}
 
-	pdf := gofpdf.New("P", "mm", "A4", "")
+	pdf := newReportFpdf(paper)
 	for _, s := range students {
+		resolved, status, resErr := r.resolveKurmerReportForStudent(s.ID, c)
+		if resErr != nil {
+			if status == http.StatusInternalServerError || status == http.StatusConflict || status == http.StatusForbidden {
+				c.JSON(status, gin.H{"error": resErr.Error()})
+				return
+			}
+			continue
+		}
+		if resolved.IsFinalized && !resolved.SnapshotVerified {
+			c.JSON(http.StatusConflict, gin.H{"error": "report snapshot integrity verification failed"})
+			return
+		}
+		if resolved.IsKurmer {
+			renderKurmerV2PDF(pdf, resolved.Report, paper)
+			continue
+		}
 		view, _, err := r.buildReportView(s.ID, c)
 		if err != nil {
 			continue
@@ -960,6 +1008,7 @@ func (r *reportRepository) PrintReportCardClassPDF(c *gin.Context) {
 	}
 
 	filename := fmt.Sprintf("rapor_kelas_%s_s%d_%s.pdf", classID, semester, academicYear)
+	setNoStoreReportHeaders(c)
 	c.Header("Content-Type", "application/pdf")
 	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
 	_ = pdf.Output(c.Writer)
@@ -968,6 +1017,11 @@ func (r *reportRepository) PrintReportCardClassPDF(c *gin.Context) {
 func (r *reportRepository) PrintReportCardStudentPDF(c *gin.Context) {
 	_, _, ok := requireTenant(c)
 	if !ok {
+		return
+	}
+	paper, paperErr := parseReportPaperSize(c.Query("paper"))
+	if paperErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": paperErr.Error()})
 		return
 	}
 
@@ -983,15 +1037,29 @@ func (r *reportRepository) PrintReportCardStudentPDF(c *gin.Context) {
 		return
 	}
 
-	pdf := gofpdf.New("P", "mm", "A4", "")
-	view, _, err := r.buildReportView(studentID, c)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "student report not found"})
+	resolved, status, resErr := r.resolveKurmerReportForStudent(studentID, c)
+	if resErr != nil {
+		c.JSON(status, gin.H{"error": resErr.Error()})
 		return
 	}
-	r.renderStudentReportPDF(pdf, view)
+	if resolved.IsFinalized && !resolved.SnapshotVerified {
+		c.JSON(http.StatusConflict, gin.H{"error": "report snapshot integrity verification failed"})
+		return
+	}
+	pdf := newReportFpdf(paper)
+	if resolved.IsKurmer {
+		renderKurmerV2PDF(pdf, resolved.Report, paper)
+	} else {
+		view, _, err := r.buildReportView(studentID, c)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "student report not found"})
+			return
+		}
+		r.renderStudentReportPDF(pdf, view)
+	}
 
 	filename := fmt.Sprintf("rapor_siswa_%s_s%d_%s.pdf", studentID, semester, academicYear)
+	setNoStoreReportHeaders(c)
 	c.Header("Content-Type", "application/pdf")
 	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
 	_ = pdf.Output(c.Writer)
@@ -1275,11 +1343,25 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 	}
 
 	ctxDB := requestDB(r.DB, c)
+	actor, actorOK := resolveActor(ctxDB, c)
+	if !actorOK {
+		return
+	}
 	classID, err := resolveClassID(ctxDB, schoolID, c.Param("class_id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	allowed, authErr := CanManageHomeroomClass(ctxDB, actor, classID)
+	if authErr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify homeroom authorization"})
+		return
+	}
+	if !allowed {
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: homeroom teacher or admin required for this class"})
+		return
+	}
+
 	semester, err := parseRequiredInt(c, "semester")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -1305,11 +1387,137 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 		return
 	}
 
+	var school models.School
+	isKurmer := false
+	if err := ctxDB.Where("id = ?", *schoolID).First(&school).Error(); err == nil && isKurmerSchool(school) {
+		isKurmer = true
+	}
+
 	var enrollments []models.StudentEnrollment
-	r.DB.Where("school_id = ? AND class_id = ? AND academic_year = ? AND semester = ? AND is_active = ?", *schoolID, classID, academicYear, semester, true).Find(&enrollments)
+	ctxDB.Where("school_id = ? AND class_id = ? AND academic_year = ? AND semester = ? AND is_active = ?", *schoolID, classID, academicYear, semester, true).Find(&enrollments)
 
 	finalizedCount := 0
-	now := time.Now()
+	now := time.Now().UTC()
+
+	if isKurmer {
+		seenStudent := make(map[string]bool, len(enrollments))
+		for _, enrollment := range enrollments {
+			if seenStudent[enrollment.StudentID] {
+				continue
+			}
+			seenStudent[enrollment.StudentID] = true
+
+			var student models.Student
+			if err := ctxDB.Where("id = ? AND school_id = ?", enrollment.StudentID, *schoolID).First(&student).Error(); err != nil {
+				continue
+			}
+
+			snap, snapErr := buildLiveKurmerSnapshotV2(ctxDB, school, student, academicYear, semester, models.ReportCardFinalized, &now)
+			if snapErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to compile v2 report snapshot"})
+				return
+			}
+			snapshot, marshalErr := json.Marshal(snap)
+			if marshalErr != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to marshal v2 report snapshot"})
+				return
+			}
+			hash := fmt.Sprintf("%x", sha256.Sum256(snapshot))
+			alreadyFinalized := false
+			mutationErr := ctxDB.Transaction(func(tx database.Database) error {
+				var reportCard models.ReportCard
+				lookupErr := tx.Where("school_id = ? AND student_id = ? AND semester = ? AND academic_year = ?", *schoolID, enrollment.StudentID, semester, academicYear).First(&reportCard).Error()
+				if lookupErr != nil && !errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+					return lookupErr
+				}
+				if errors.Is(lookupErr, gorm.ErrRecordNotFound) {
+					reportCard = models.ReportCard{
+						SchoolID:        schoolID,
+						StudentID:       enrollment.StudentID,
+						Semester:        semester,
+						AcademicYear:    academicYear,
+						Status:          models.ReportCardFinalized,
+						FinalizedAt:     &now,
+						Snapshot:        snapshot,
+						SnapshotHash:    hash,
+						SnapshotVersion: 2,
+					}
+					if err := tx.Create(&reportCard).Error; err != nil {
+						return err
+					}
+					if err := writeAuditLogChecked(tx, c, models.AuditLog{
+						SchoolID:     schoolID,
+						Action:       "report_finalized",
+						EntityType:   "report_card",
+						EntityID:     reportCard.ID,
+						StudentID:    studentIDPtr(enrollment.StudentID),
+						Semester:     semester,
+						AcademicYear: academicYear,
+						AfterJSON: auditJSON(map[string]interface{}{
+							"status":           reportCard.Status,
+							"snapshot_hash":    reportCard.SnapshotHash,
+							"snapshot_version": reportCard.SnapshotVersion,
+						}),
+					}); err != nil {
+						return fmt.Errorf("%w: %v", errReportAuditWrite, err)
+					}
+					return nil
+				}
+				if reportCard.Status == models.ReportCardFinalized {
+					alreadyFinalized = true
+					return nil
+				}
+				before := reportCard
+				if err := tx.Model(&models.ReportCard{}).
+					Where("id = ? AND school_id = ?", reportCard.ID, *schoolID).
+					Updates(map[string]interface{}{
+						"status":           models.ReportCardFinalized,
+						"finalized_at":     &now,
+						"snapshot":         snapshot,
+						"snapshot_hash":    hash,
+						"snapshot_version": 2,
+					}).Error; err != nil {
+					return err
+				}
+				if err := writeAuditLogChecked(tx, c, models.AuditLog{
+					SchoolID:     schoolID,
+					Action:       "report_finalized",
+					EntityType:   "report_card",
+					EntityID:     reportCard.ID,
+					StudentID:    studentIDPtr(enrollment.StudentID),
+					Semester:     semester,
+					AcademicYear: academicYear,
+					BeforeJSON: auditJSON(map[string]interface{}{
+						"status":           before.Status,
+						"snapshot_hash":    before.SnapshotHash,
+						"snapshot_version": before.SnapshotVersion,
+					}),
+					AfterJSON: auditJSON(map[string]interface{}{
+						"status":           models.ReportCardFinalized,
+						"snapshot_hash":    hash,
+						"snapshot_version": 2,
+					}),
+				}); err != nil {
+					return fmt.Errorf("%w: %v", errReportAuditWrite, err)
+				}
+				return nil
+			})
+			if mutationErr != nil {
+				if errors.Is(mutationErr, errReportAuditWrite) {
+					c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to write report finalization audit log"})
+				} else {
+					c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to finalize report card"})
+				}
+				return
+			}
+			if !alreadyFinalized {
+				finalizedCount++
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"data": gin.H{"finalized_count": finalizedCount, "snapshot_version": 2}})
+		return
+	}
+
 	for _, enrollment := range enrollments {
 		var grades []models.Grade
 		r.DB.Where("school_id = ? AND student_id = ? AND academic_year = ? AND semester = ?", *schoolID, enrollment.StudentID, academicYear, semester).Find(&grades)
@@ -1391,13 +1599,18 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 
 type unlockReportCardInput struct {
 	SchoolID *string `json:"school_id"`
-	Reason   string  `json:"reason" binding:"required"`
+	Reason   string  `json:"reason"`
 }
 
 func (r *reportRepository) UnlockFinalizedReportCard(c *gin.Context) {
 	var input unlockReportCardInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	input.Reason = strings.TrimSpace(input.Reason)
+	if input.Reason == "" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "reason is required to unlock a finalized report card"})
 		return
 	}
 	schoolID, _, ok := resolveWriteSchoolID(c, input.SchoolID)

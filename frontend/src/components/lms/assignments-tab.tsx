@@ -32,8 +32,11 @@ import {
   uploadMediaFile,
   validateLmsUploadFile,
 } from "@/lib/lms-helpers";
+import type { ListResponse } from "@/types/api";
+import type { SubjectItem } from "@/types/subject";
 import type {
   LMSAssignment,
+  LMSAssignmentCategory,
   LMSAssignmentDetailResponse,
   LMSAssignmentStatus,
   LMSGradingQueueItem,
@@ -41,12 +44,14 @@ import type {
   LMSRubricItem,
   LMSSubmissionAttachment,
 } from "@/types/lms";
+import { buildLearningObjectiveCatalog } from "@/components/gradebook/gradebook-math";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { useToast } from "@/components/ui/toast-provider";
 import { AuthenticatedMediaPreview, SafeHtml } from "./safe-html";
 
 type AssignmentsTabProps = {
   taId: string;
+  subjectId?: string | null;
   modules: LMSModule[];
   canManage: boolean;
   isStaffRead: boolean;
@@ -71,6 +76,11 @@ const ASSIGNMENT_STATUS_BADGE: Record<string, { label: string; style: string }> 
   closed: { label: "Ditutup", style: "border-rose-200 bg-rose-50 text-rose-800" },
 };
 
+const ASSIGNMENT_CATEGORY_BADGE: Record<LMSAssignmentCategory, { label: string; style: string }> = {
+  formatif: { label: "Formatif", style: "border-sky-200 bg-sky-50 text-sky-800" },
+  sumatif: { label: "Sumatif", style: "border-violet-200 bg-violet-50 text-violet-800" },
+};
+
 type UploadedSubmissionFile = {
   mediaId: string;
   name: string;
@@ -80,6 +90,7 @@ type UploadedSubmissionFile = {
 
 export function AssignmentsTab({
   taId,
+  subjectId,
   modules,
   canManage,
   isStaffRead,
@@ -97,6 +108,8 @@ export function AssignmentsTab({
   const [editing, setEditing] = useState<LMSAssignment | null>(null);
   const [title, setTitle] = useState("");
   const [moduleId, setModuleId] = useState("");
+  const [assessmentCategory, setAssessmentCategory] = useState<LMSAssignmentCategory>("formatif");
+  const [learningObjectiveId, setLearningObjectiveId] = useState("");
   const [instructions, setInstructions] = useState("");
   const [maxScore, setMaxScore] = useState(100);
   const [dueAt, setDueAt] = useState("");
@@ -124,6 +137,22 @@ export function AssignmentsTab({
       (await api.get<{ data: LMSAssignment[] }>(`/lms/classrooms/${taId}/assignments`)).data.data ??
       [],
   });
+
+  const subjectsQuery = useQuery({
+    queryKey: ["gradebook-subjects-catalog", schoolId ?? "", isSuperAdmin ? "sa" : "std"],
+    enabled: isStaffRead,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const qs = isSuperAdmin && schoolId ? `&school_id=${encodeURIComponent(schoolId)}` : "";
+      return (await api.get<ListResponse<SubjectItem>>(`/subjects?offset=0&limit=500${qs}`)).data
+        .data ?? [];
+    },
+  });
+
+  const tpCatalog = useMemo(
+    () => buildLearningObjectiveCatalog(subjectsQuery.data ?? [], subjectId),
+    [subjectsQuery.data, subjectId],
+  );
 
   const studentDetailQuery = useQuery({
     queryKey: ["lms-assignment-detail", studentAsgnId],
@@ -171,6 +200,8 @@ export function AssignmentsTab({
     setEditing(null);
     setTitle("");
     setModuleId("");
+    setAssessmentCategory("formatif");
+    setLearningObjectiveId("");
     setInstructions("");
     setMaxScore(100);
     setDueAt("");
@@ -184,6 +215,8 @@ export function AssignmentsTab({
     setEditing(asgn);
     setTitle(asgn.title);
     setModuleId(asgn.module_id ?? "");
+    setAssessmentCategory(asgn.assessment_category === "sumatif" ? "sumatif" : "formatif");
+    setLearningObjectiveId(asgn.learning_objective_id ?? "");
     setInstructions(asgn.instructions_html ?? "");
     setMaxScore(asgn.max_score || 100);
     setDueAt(toLocalDateTimeInputValue(asgn.due_at));
@@ -217,6 +250,8 @@ export function AssignmentsTab({
         module_id: moduleId || null,
         title: title.trim(),
         instructions_html: instructions,
+        assessment_category: assessmentCategory,
+        learning_objective_id: editing ? learningObjectiveId || "" : learningObjectiveId || null,
         max_score: Number(maxScore) || 100,
         due_at: dueAt ? fromLocalDateTimeInputValue(dueAt) : null,
         allow_late: allowLate,
@@ -398,7 +433,7 @@ export function AssignmentsTab({
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
           >
             <Plus className="size-4" />
             Buat Tugas Baru
@@ -409,7 +444,7 @@ export function AssignmentsTab({
       {assignmentsQuery.isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+            <div key={n} className="h-28 animate-pulse rounded-2xl border border-[#E7DFD3] bg-white" />
           ))}
         </div>
       ) : assignments.length === 0 ? (
@@ -429,11 +464,17 @@ export function AssignmentsTab({
           {assignments.map((asgn) => {
             const due = formatDueCountdown(asgn.due_at);
             const st = ASSIGNMENT_STATUS_BADGE[asgn.status] ?? ASSIGNMENT_STATUS_BADGE.draft;
+            const catKey: LMSAssignmentCategory =
+              asgn.assessment_category === "sumatif" ? "sumatif" : "formatif";
+            const catBadge = ASSIGNMENT_CATEGORY_BADGE[catKey];
+            const linkedTp = asgn.learning_objective_id
+              ? tpCatalog.byId.get(asgn.learning_objective_id)
+              : undefined;
             const rubricItems = parseRubricItems(asgn.rubric_json);
             return (
               <div
                 key={asgn.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-slate-300"
+                className="flex flex-col justify-between rounded-2xl border border-[#E7DFD3] bg-white p-5 transition hover:border-slate-300"
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -442,6 +483,11 @@ export function AssignmentsTab({
                         className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-semibold ${st.style}`}
                       >
                         {st.label}
+                      </span>
+                      <span
+                        className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-semibold ${catBadge.style}`}
+                      >
+                        {catBadge.label}
                       </span>
                       <span className="inline-flex rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 tabular-nums">
                         Skor Maks {asgn.max_score}
@@ -459,7 +505,7 @@ export function AssignmentsTab({
                           type="button"
                           onClick={() => openEditForm(asgn)}
                           title="Edit tugas"
-                          className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-emerald-700"
+                          className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 hover:bg-slate-50 hover:text-[#9A3412]"
                         >
                           <Edit3 className="size-3.5" />
                         </button>
@@ -471,7 +517,7 @@ export function AssignmentsTab({
                             }
                           }}
                           title="Hapus tugas"
-                          className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                          className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -499,6 +545,15 @@ export function AssignmentsTab({
                       Rubrik penilaian: {rubricItems.length} kriteria
                     </p>
                   )}
+
+                  {linkedTp && (
+                    <p
+                      className="mt-1.5 line-clamp-1 text-xs font-medium text-slate-600"
+                      title={linkedTp.label}
+                    >
+                      <span className="font-semibold text-slate-700">TP:</span> {linkedTp.label}
+                    </p>
+                  )}
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3.5">
@@ -510,7 +565,7 @@ export function AssignmentsTab({
                         setQueueFilter("all");
                         setSelectedStudentId(null);
                       }}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
                     >
                       <ClipboardCheck className="size-3.5" />
                       Periksa &amp; Nilai
@@ -520,7 +575,7 @@ export function AssignmentsTab({
                     <button
                       type="button"
                       onClick={() => void openStudentModal(asgn)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-800"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
                     >
                       <Send className="size-3.5" />
                       Buka &amp; Kumpulkan
@@ -550,8 +605,8 @@ export function AssignmentsTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-[#E7DFD3] bg-white shadow-xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E7DFD3] bg-white px-5 py-4">
               <h3 className="text-base font-bold text-slate-900">
                 {editing ? "Edit Tugas" : "Buat Tugas Baru"}
               </h3>
@@ -628,6 +683,40 @@ export function AssignmentsTab({
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Kategori Penilaian (Buku Nilai)
+                  </label>
+                  <select
+                    value={assessmentCategory}
+                    onChange={(e) =>
+                      setAssessmentCategory(e.target.value as LMSAssignmentCategory)
+                    }
+                    className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="formatif">Formatif (Latihan / Tugas Harian)</option>
+                    <option value="sumatif">Sumatif (Penilaian Lingkup Materi)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Tujuan Pembelajaran / TP (Opsional)
+                  </label>
+                  <select
+                    value={learningObjectiveId}
+                    onChange={(e) => setLearningObjectiveId(e.target.value)}
+                    className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">— Tanpa TP Khusus —</option>
+                    {tpCatalog.options.map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {tp.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Skor Maksimal
                   </label>
                   <input
@@ -658,7 +747,7 @@ export function AssignmentsTab({
                   type="checkbox"
                   checked={allowLate}
                   onChange={(e) => setAllowLate(e.target.checked)}
-                  className="size-4 accent-emerald-700"
+                  className="size-4 accent-[#C2410C]"
                 />
                 Izinkan pengumpulan terlambat setelah tenggat (ditandai Terlambat)
               </label>
@@ -745,7 +834,7 @@ export function AssignmentsTab({
                         <button
                           type="button"
                           onClick={() => setRubric((prev) => prev.filter((_, i) => i !== idx))}
-                          className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-700"
+                          className="inline-flex size-9 items-center justify-center rounded-lg border border-[#E7DFD3] bg-white text-slate-500 hover:text-rose-700"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -766,7 +855,7 @@ export function AssignmentsTab({
                 <button
                   type="submit"
                   disabled={saveAssignmentMutation.isPending || rubricOverLimit}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                 >
                   {saveAssignmentMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
                   Simpan Tugas
@@ -784,8 +873,8 @@ export function AssignmentsTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#E7DFD3] bg-white shadow-xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E7DFD3] bg-white px-5 py-4">
               <div className="min-w-0">
                 <h3 className="truncate text-base font-bold text-slate-900">
                   {studentDetailQuery.data?.data.title ?? "Detail Tugas"}
@@ -807,7 +896,7 @@ export function AssignmentsTab({
 
             {studentDetailQuery.isLoading ? (
               <div className="flex items-center justify-center py-12 text-xs text-slate-500">
-                <Loader2 className="mr-2 size-4 animate-spin text-emerald-700" />
+                <Loader2 className="mr-2 size-4 animate-spin text-[#C2410C]" />
                 Memuat detail tugas...
               </div>
             ) : studentDetailQuery.data ? (
@@ -887,7 +976,7 @@ export function AssignmentsTab({
                     ) : null}
 
                     {rubricItems.length > 0 && (
-                      <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <div className="rounded-xl border border-[#E7DFD3] bg-white p-4">
                         <p className="mb-2 text-xs font-bold text-slate-700">
                           Rubrik Penilaian ({rubricItems.length} kriteria)
                         </p>
@@ -1017,7 +1106,7 @@ export function AssignmentsTab({
                               </p>
                             </div>
                             {!lockedSubmission && uploadedFiles.length < 5 && (
-                              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+                              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-[#FFF3EB]">
                                 <Upload className="size-3.5" />
                                 Unggah Berkas
                                 <input
@@ -1039,7 +1128,7 @@ export function AssignmentsTab({
                             <div className="mt-3">
                               <div className="h-2 overflow-hidden rounded-full bg-slate-200">
                                 <div
-                                  className="h-full bg-emerald-600 transition-all"
+                                  className="h-full bg-[#C2410C] transition-all"
                                   style={{ width: `${uploadProgress}%` }}
                                 />
                               </div>
@@ -1054,7 +1143,7 @@ export function AssignmentsTab({
                               {uploadedFiles.map((f) => (
                                 <li
                                   key={f.mediaId}
-                                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E7DFD3] bg-white px-3 py-2 text-xs"
                                 >
                                   <div className="flex min-w-0 items-center gap-2">
                                     <Paperclip className="size-3.5 shrink-0 text-emerald-700" />
@@ -1101,7 +1190,7 @@ export function AssignmentsTab({
                               type="button"
                               disabled={submitStudentMutation.isPending || uploadProgress !== null}
                               onClick={() => submitStudentMutation.mutate(false)}
-                              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                             >
                               {submitStudentMutation.isPending && (
                                 <Loader2 className="size-3.5 animate-spin" />
@@ -1172,7 +1261,7 @@ export function AssignmentsTab({
                 <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
                   {gradingQueueQuery.isLoading ? (
                     <div className="flex items-center justify-center py-10 text-xs text-slate-500">
-                      <Loader2 className="mr-2 size-4 animate-spin text-emerald-700" />
+                      <Loader2 className="mr-2 size-4 animate-spin text-[#C2410C]" />
                       Memuat antrean...
                     </div>
                   ) : filteredQueue.length === 0 ? (
@@ -1302,7 +1391,7 @@ export function AssignmentsTab({
                         </h5>
 
                         {activeGradingRubric.length > 0 && (
-                          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                          <div className="space-y-2 rounded-xl border border-[#E7DFD3] bg-white p-3">
                             <p className="text-xs font-semibold text-slate-700">
                               Bantu Hitung via Rubrik
                             </p>
@@ -1398,7 +1487,7 @@ export function AssignmentsTab({
                                 targetStatus: "graded",
                               })
                             }
-                            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60"
                           >
                             {gradeMutation.isPending ? (
                               <Loader2 className="size-3.5 animate-spin" />

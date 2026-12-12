@@ -219,15 +219,15 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               backgroundColor: WidgetStateProperty.resolveWith((states) {
                 if (states.contains(WidgetState.selected)) {
-                  return const Color(0xFFECFDF5);
+                  return AppColors.terracottaSoft;
                 }
                 return Colors.white;
               }),
               foregroundColor: WidgetStateProperty.resolveWith((states) {
                 if (states.contains(WidgetState.selected)) {
-                  return AppColors.emeraldDeep;
+                  return AppColors.terracottaDeep;
                 }
-                return AppColors.slate600;
+                return AppColors.charcoal;
               }),
             ),
           ),
@@ -399,7 +399,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   : (_isTokenMode ? _submitToken : _submitStaff),
               style: FilledButton.styleFrom(
                 backgroundColor:
-                    _isTokenMode ? AppColors.indigo : AppColors.emeraldDark,
+                    _isTokenMode ? AppColors.ochre : AppColors.terracotta,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -464,10 +464,10 @@ class _BrandHeader extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Colors.white,
-            border: Border.all(color: const Color(0xFFA7F3D0), width: 2),
+            border: Border.all(color: AppColors.terracottaBorder, width: 2),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x18059669),
+                color: Color(0x1EC2410C),
                 blurRadius: 18,
                 offset: Offset(0, 6),
               ),
@@ -484,29 +484,29 @@ class _BrandHeader extends StatelessWidget {
             height: 1.1,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.5,
-            color: AppColors.slate900,
+            color: AppColors.espresso,
           ),
         ),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: const Color(0xFFECFDF5),
+            color: AppColors.terracottaSoft,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFA7F3D0)),
+            border: Border.all(color: AppColors.terracottaBorder),
           ),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.school_rounded,
-                  size: 14, color: AppColors.emeraldDark),
+                  size: 14, color: AppColors.terracotta),
               SizedBox(width: 6),
               Text(
                 'LMS & E-Raport SD–SMA',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.emeraldDeep,
+                  color: AppColors.terracottaDeep,
                 ),
               ),
             ],

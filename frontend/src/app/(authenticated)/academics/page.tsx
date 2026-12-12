@@ -207,7 +207,7 @@ export default function AcademicsPage() {
 
       <div className="flex flex-wrap gap-2">
         {[["years", "Tahun Ajaran"], ["semesters", "Semester"]].map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k as typeof tab)} className={`rounded-lg px-3 py-1.5 text-sm ${tab === k ? "bg-emerald-600 text-white" : "border border-slate-200 text-slate-700"}`}>{label}</button>
+          <button key={k} onClick={() => setTab(k as typeof tab)} className={`rounded-lg px-3 py-1.5 text-sm ${tab === k ? "bg-[#C2410C] text-white" : "border border-slate-200 text-slate-700"}`}>{label}</button>
         ))}
       </div>
 

@@ -242,7 +242,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
             <button
               type="button"
               onClick={openCreateForm}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition duration-150 hover:bg-emerald-700"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white transition duration-150 hover:bg-[#9A3412]"
             >
               <Plus className="size-4" />
               Tambah Paket
@@ -376,7 +376,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
                 type="checkbox"
                 checked={form.is_active}
                 onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-                className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-[#C2410C]"
               />
               <span className="font-medium">Paket aktif (tersedia di pilihan perpanjangan)</span>
             </label>
@@ -435,7 +435,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
               <button
                 type="button"
                 onClick={openCreateForm}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
               >
                 <Plus className="size-4" />
                 Tambah Paket Pertama
@@ -480,7 +480,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
                         <span
                           className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                             plan.is_active
-                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-[#FDBA74]"
                               : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
                           }`}
                         >
@@ -504,7 +504,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
                             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-60 ${
                               plan.is_active
                                 ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-[#FFEDD5]"
                             }`}
                           >
                             <Power className="size-3" />
@@ -535,7 +535,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
                     <span
                       className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         plan.is_active
-                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-[#FDBA74]"
                           : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
                       }`}
                     >
@@ -565,7 +565,7 @@ export function SubscriptionPlansModal({ open, onClose }: SubscriptionPlansModal
                       className={`inline-flex flex-1 items-center justify-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium disabled:opacity-60 ${
                         plan.is_active
                           ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-                          : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-[#FFEDD5]"
                       }`}
                     >
                       <Power className="size-3.5" />

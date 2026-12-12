@@ -43,19 +43,43 @@ class EraporApp extends StatelessWidget {
 
   ThemeData _theme() {
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.emerald,
+      seedColor: AppColors.terracotta,
       brightness: Brightness.light,
     ).copyWith(
-      primary: AppColors.emerald,
-      secondary: AppColors.emeraldDeep,
+      primary: AppColors.terracotta,
+      onPrimary: Colors.white,
+      primaryContainer: AppColors.terracottaContainer,
+      onPrimaryContainer: AppColors.terracottaDeep,
+      secondary: AppColors.ochre,
+      onSecondary: Colors.white,
+      secondaryContainer: AppColors.terracottaSoft,
+      onSecondaryContainer: AppColors.terracottaDeep,
+      surface: AppColors.ivory,
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: AppColors.ivory,
+      surfaceContainer: AppColors.ivorySubtle,
+      outline: AppColors.warmBorder,
+      outlineVariant: AppColors.warmBorder,
+      onSurface: AppColors.espresso,
+      onSurfaceVariant: AppColors.charcoal,
     );
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.slate50,
+      scaffoldBackgroundColor: AppColors.ivory,
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppColors.warmBorder),
+        ),
+      ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.slate900,
+        backgroundColor: AppColors.ivory,
+        foregroundColor: AppColors.espresso,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         centerTitle: false,
@@ -67,19 +91,21 @@ class EraporApp extends StatelessWidget {
             const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.slate200),
+          borderSide: const BorderSide(color: AppColors.warmBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.slate200),
+          borderSide: const BorderSide(color: AppColors.warmBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.emerald, width: 1.6),
+          borderSide: const BorderSide(color: AppColors.terracotta, width: 1.6),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: AppColors.terracotta,
+          foregroundColor: Colors.white,
           minimumSize: const Size(48, 46),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -87,24 +113,27 @@ class EraporApp extends StatelessWidget {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.terracottaDark,
+          side: const BorderSide(color: AppColors.warmBorder),
           minimumSize: const Size(48, 44),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFD1FAE5),
-        elevation: 8,
-        shadowColor: const Color(0x330F172A),
+        backgroundColor: AppColors.ivory,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: AppColors.terracottaContainer,
+        elevation: 4,
+        shadowColor: const Color(0x221C1917),
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
               fontSize: 11.5,
               fontWeight: states.contains(WidgetState.selected)
                   ? FontWeight.w800
                   : FontWeight.w600,
               color: states.contains(WidgetState.selected)
-                  ? AppColors.emeraldDark
-                  : AppColors.slate500,
+                  ? AppColors.terracottaDeep
+                  : AppColors.charcoal,
             )),
       ),
     );

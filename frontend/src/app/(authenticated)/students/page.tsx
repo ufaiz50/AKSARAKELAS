@@ -362,7 +362,7 @@ export default function StudentsPage() {
         <h1 className="text-2xl font-semibold">Siswa</h1>
         {!isGuru && (
           <div className="flex items-center gap-2">
-            <Link href="/excel" className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100">
+            <Link href="/excel" className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-[#FFEDD5]">
               <FileSpreadsheet className="size-4" /> Import Dapodik (.xlsx)
             </Link>
             <button onClick={openCreateModal} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-indigo-700">

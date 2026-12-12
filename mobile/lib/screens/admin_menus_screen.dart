@@ -33,7 +33,7 @@ const _kAdmin = ['super_admin', 'admin'];
 const _kSuper = ['super_admin'];
 
 const ChipTone _tEmerald =
-    ChipTone(Color(0xFFECFDF5), Color(0xFFA7F3D0), Color(0xFF047857));
+    ChipTone(Color(0xFFFFF3EB), Color(0xFFFDBA74), Color(0xFFC2410C));
 const ChipTone _tTeal =
     ChipTone(Color(0xFFF0FDFA), Color(0xFF99F6E4), Color(0xFF0F766E));
 const ChipTone _tCoral =

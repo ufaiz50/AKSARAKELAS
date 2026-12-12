@@ -108,16 +108,16 @@ export function DataTable<T>({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-        <div className="text-sm text-slate-600">
-          Total: <span className="font-semibold text-slate-800">{total}</span> • Menampilkan: <span className="font-semibold text-slate-800">{visibleRows.length}</span>
-          {filteredLocally && rows.length !== visibleRows.length ? <span className="text-slate-400"> dari {rows.length}</span> : null}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-[#57534E]">
+        <div className="text-sm text-[#57534E]">
+          Total: <span className="font-semibold text-[#1C1917]">{total}</span> • Menampilkan: <span className="font-semibold text-[#1C1917]">{visibleRows.length}</span>
+          {filteredLocally && rows.length !== visibleRows.length ? <span className="text-[#78716C]"> dari {rows.length}</span> : null}
         </div>
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
           {searchable ? (
             <div className="relative w-full sm:w-64">
               <label htmlFor={searchId} className="sr-only">Cari data</label>
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
               <input
                 id={searchId}
                 type="text"
@@ -126,14 +126,14 @@ export function DataTable<T>({
                 value={search}
                 onChange={(e) => updateSearch(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-sm font-medium text-slate-700 transition duration-150 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/10"
+                className="min-h-11 w-full rounded-xl border border-[#E7DFD3] bg-white py-2 pl-9 pr-9 text-sm font-medium text-[#1C1917] transition duration-150 placeholder:text-[#78716C] focus:border-[#C2410C] focus:outline-none focus:ring-4 focus:ring-[#C2410C]/10"
               />
               {search ? (
                 <button
                   type="button"
                   aria-label="Hapus pencarian"
                   onClick={() => updateSearch("")}
-                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition duration-150 hover:bg-slate-100 hover:text-slate-600"
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#78716C] transition duration-150 hover:bg-[#F4EDE2] hover:text-[#1C1917]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -141,12 +141,12 @@ export function DataTable<T>({
             </div>
           ) : null}
           <div className="flex items-center gap-2">
-            <label htmlFor={limitId} className="text-xs font-medium text-slate-500">Data per halaman</label>
+            <label htmlFor={limitId} className="text-xs font-medium text-[#78716C]">Data per halaman</label>
             <select
               id={limitId}
               value={limit}
               onChange={(e) => onLimitChange(Number(e.target.value))}
-              className="min-h-11 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+              className="min-h-11 rounded-lg border border-[#E7DFD3] bg-white px-2 py-1 text-xs font-medium text-[#1C1917]"
             >
               {pageSizeOptions.map((size) => (
                 <option key={size} value={size}>
@@ -158,13 +158,13 @@ export function DataTable<T>({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white shadow-xs">
         <div data-testid="data-table-scroll" className="max-h-[calc(100vh-18rem)] min-h-[180px] overflow-auto overscroll-contain">
           <table className="w-full min-w-[640px] border-collapse sm:min-w-[760px]">
             <thead>
-              <tr className="sticky top-0 z-20 bg-slate-50/95 text-left text-xs uppercase tracking-wide text-slate-500 backdrop-blur-md">
+              <tr className="sticky top-0 z-20 bg-[#F4EDE2]/95 text-left text-xs uppercase tracking-wide text-[#57534E] backdrop-blur-md">
                 {columns.map((col) => (
-                  <th key={col.key} className={`border-b border-slate-200 px-3 py-2.5 font-semibold sm:px-4 sm:py-3 ${col.className ?? ""}`}>
+                  <th key={col.key} className={`border-b border-[#E7DFD3] px-3 py-2.5 font-semibold sm:px-4 sm:py-3 ${col.className ?? ""}`}>
                     {col.header}
                   </th>
                 ))}
@@ -173,10 +173,10 @@ export function DataTable<T>({
             <tbody>
               {isLoading
                 ? Array.from({ length: Math.min(limit, 6) }, (_, skeletonRow) => (
-                    <tr key={`skeleton-${skeletonRow}`} className={skeletonRow % 2 === 0 ? "bg-white" : "bg-slate-50/40"}>
+                    <tr key={`skeleton-${skeletonRow}`} className={skeletonRow % 2 === 0 ? "bg-white" : "bg-[#FAF7F2]/60"}>
                       {columns.map((col) => (
-                        <td key={col.key} className="border-b border-slate-100 px-3 py-2.5 sm:px-4 sm:py-3">
-                          <span className="block h-4 w-full max-w-[180px] animate-pulse rounded bg-slate-100" />
+                        <td key={col.key} className="border-b border-[#F4EDE2] px-3 py-2.5 sm:px-4 sm:py-3">
+                          <span className="block h-4 w-full max-w-[180px] animate-pulse rounded bg-[#F4EDE2]" />
                         </td>
                       ))}
                     </tr>
@@ -186,8 +186,8 @@ export function DataTable<T>({
                       <tr>
                         <td colSpan={columns.length} className="px-4 py-12 text-center">
                           <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
-                            <h3 className="text-base font-bold text-slate-900">{filteredLocally ? "Data tidak ditemukan" : emptyTitle}</h3>
-                            <p className="text-sm leading-relaxed text-slate-500">
+                            <h3 className="text-base font-bold text-[#1C1917]">{filteredLocally ? "Data tidak ditemukan" : emptyTitle}</h3>
+                            <p className="text-sm leading-relaxed text-[#57534E]">
                               {filteredLocally ? `Tidak ada data yang cocok dengan “${search.trim()}” pada halaman ini.` : emptyDescription}
                             </p>
                             {filteredLocally ? null : emptyAction}
@@ -196,9 +196,9 @@ export function DataTable<T>({
                       </tr>
                     )
                   : visibleRows.map((row, idx) => (
-                      <tr key={rowKey(row, idx)} className={`${idx % 2 === 0 ? "bg-white" : "bg-slate-50/40"} transition duration-150 hover:bg-indigo-50/50`}>
+                      <tr key={rowKey(row, idx)} className={`${idx % 2 === 0 ? "bg-white" : "bg-[#FAF7F2]/50"} transition duration-150 hover:bg-[#FFF3EB]/60`}>
                         {columns.map((col) => (
-                          <td key={col.key} className="border-b border-slate-100 px-3 py-2.5 align-top sm:px-4 sm:py-3">
+                          <td key={col.key} className="border-b border-[#F4EDE2] px-3 py-2.5 align-top sm:px-4 sm:py-3">
                             {col.render(row, idx)}
                           </td>
                         ))}
@@ -210,23 +210,23 @@ export function DataTable<T>({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button disabled={!canPrev} onClick={() => onOffsetChange(Math.max(0, offset - limit))} className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition duration-150 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button>
+        <button disabled={!canPrev} onClick={() => onOffsetChange(Math.max(0, offset - limit))} className="min-h-11 rounded-lg border border-[#E7DFD3] bg-white px-3 py-1.5 text-sm font-medium text-[#1C1917] transition duration-150 hover:bg-[#FAF7F2] disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button>
         <div className="flex items-center gap-1">
           {pageNumbers.map((p, idx) =>
             p === -1 ? (
-              <span key={`dots-${idx}`} className="px-2 text-slate-400">…</span>
+              <span key={`dots-${idx}`} className="px-2 text-[#78716C]">…</span>
             ) : (
               <button
                 key={p}
                 onClick={() => onOffsetChange((p - 1) * limit)}
-                className={`min-h-11 rounded-lg px-3 py-1.5 text-sm transition duration-150 ${p === currentPage ? "bg-emerald-600 text-white" : "border border-slate-200 text-slate-700 hover:bg-slate-50"}`}
+                className={`min-h-11 rounded-lg px-3 py-1.5 text-sm font-semibold transition duration-150 ${p === currentPage ? "bg-[#C2410C] text-white" : "border border-[#E7DFD3] bg-white text-[#57534E] hover:bg-[#FAF7F2]"}`}
               >
                 {p}
               </button>
             ),
           )}
         </div>
-        <button disabled={!canNext} onClick={() => onOffsetChange(offset + limit)} className="min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition duration-150 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button>
+        <button disabled={!canNext} onClick={() => onOffsetChange(offset + limit)} className="min-h-11 rounded-lg border border-[#E7DFD3] bg-white px-3 py-1.5 text-sm font-medium text-[#1C1917] transition duration-150 hover:bg-[#FAF7F2] disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button>
       </div>
     </>
   );

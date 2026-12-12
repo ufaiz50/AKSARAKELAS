@@ -271,7 +271,7 @@ const SHOWCASES: readonly Showcase[] = [
 
 const ACCENT_STYLE: Record<Accent, { chip: string; dot: string; bar: string; glow: string; textLight: string }> = {
   emerald: {
-    chip: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    chip: "bg-emerald-50 text-emerald-700 ring-[#FDBA74]",
     dot: "bg-emerald-400",
     bar: "bg-emerald-400",
     glow: "from-emerald-500/25",
@@ -579,7 +579,7 @@ function MockPreview({ kind }: { kind: MockKind }): React.ReactNode {
               <div key={i} className="h-2.5 rounded-full bg-slate-200/80" style={{ width: `${90 - i * 14}%` }} />
             ))}
           </div>
-          <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[8px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+          <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[8px] font-bold text-emerald-700 ring-1 ring-[#FDBA74]">
             <Check className="size-2.5" /> Tersinkron Dapodik
           </div>
         </div>
@@ -653,7 +653,7 @@ function MockPreview({ kind }: { kind: MockKind }): React.ReactNode {
             <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[8px] font-bold text-slate-500 ring-1 ring-slate-200">{item.status}</span>
           </div>
         ))}
-        <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1.5 text-[8px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+        <div className="mt-auto flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1.5 text-[8px] font-bold text-emerald-700 ring-1 ring-[#FDBA74]">
           <Check className="size-2.5" /> 100% lengkap & anti-ubah
         </div>
       </div>
@@ -825,7 +825,7 @@ function SceneStage({
         {/* Header panggung */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="flex size-6 items-center justify-center rounded-lg bg-emerald-700 text-white sm:size-8">
+            <span className="flex size-6 items-center justify-center rounded-lg bg-[#C2410C] text-white sm:size-8">
               <GraduationCap className="size-3.5 sm:size-4" />
             </span>
             <div className="leading-tight">
@@ -1187,11 +1187,11 @@ export default function PromoPage(): React.ReactNode {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#f7f9f7] font-sans text-slate-800 selection:bg-emerald-100 selection:text-emerald-950">
+    <div className="min-h-screen bg-[#FAF7F2] font-sans text-slate-800 selection:bg-[#FFEDD5] selection:text-[#7C2D12]">
       <header className="no-print sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-8">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-sm">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-[#9A3412] text-white shadow-sm">
               <GraduationCap className="size-5" />
             </span>
             <div className="leading-tight">
@@ -1203,7 +1203,7 @@ export default function PromoPage(): React.ReactNode {
             <Link href="/" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 transition duration-150 hover:bg-slate-100 hover:text-slate-900 sm:text-sm">
               <ArrowLeft className="size-4" /> Beranda
             </Link>
-            <Link href="/login" className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition duration-150 hover:bg-emerald-900 sm:text-sm">
+            <Link href="/login" className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition duration-150 hover:bg-[#7C2D12] sm:text-sm">
               Masuk
             </Link>
           </div>
@@ -1214,7 +1214,7 @@ export default function PromoPage(): React.ReactNode {
         {/* Hero */}
         <section className="mb-8 max-w-3xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-emerald-900">
-            <span className="size-2 rounded-full bg-emerald-700" /> 🎬 PROMO &amp; VIDEO SHOWCASE STUDIO
+            <span className="size-2 rounded-full bg-[#C2410C]" /> 🎬 PROMO &amp; VIDEO SHOWCASE STUDIO
           </span>
           <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-900 sm:text-4xl">
             Dua video, satu cerita:{" "}
@@ -1239,11 +1239,11 @@ export default function PromoPage(): React.ReactNode {
                 onClick={() => selectShowcase(item.id)}
                 className={`group flex items-center gap-3 rounded-2xl border p-4 text-left transition duration-150 ${
                   active
-                    ? "border-emerald-300 bg-white shadow-md ring-1 ring-emerald-200"
+                    ? "border-[#FDBA74] bg-white shadow-md ring-1 ring-[#FDBA74]"
                     : "border-slate-200 bg-white/70 shadow-xs ring-1 ring-slate-100 hover:border-indigo-200 hover:bg-white"
                 }`}
               >
-                <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl text-xl ${active ? "bg-emerald-800 text-white" : "bg-slate-100"}`}>
+                <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl text-xl ${active ? "bg-[#9A3412] text-white" : "bg-slate-100"}`}>
                   {item.tabIcon}
                 </span>
                 <span className="min-w-0">
@@ -1341,11 +1341,11 @@ export default function PromoPage(): React.ReactNode {
                     onClick={() => goToScene(i)}
                     className={`rounded-xl border p-2.5 text-left transition duration-150 ${
                       active
-                        ? "border-emerald-300 bg-emerald-50/70 ring-1 ring-emerald-200"
+                        ? "border-emerald-300 bg-emerald-50/70 ring-1 ring-[#FDBA74]"
                         : "border-slate-200 bg-white ring-1 ring-slate-100 hover:border-indigo-200 hover:bg-indigo-50/40"
                     }`}
                   >
-                    <span className={`inline-flex size-5 items-center justify-center rounded-md text-[10px] font-bold ${active ? "bg-emerald-800 text-white" : "bg-slate-100 text-slate-500"}`}>
+                    <span className={`inline-flex size-5 items-center justify-center rounded-md text-[10px] font-bold ${active ? "bg-[#9A3412] text-white" : "bg-slate-100 text-slate-500"}`}>
                       {i + 1}
                     </span>
                     <p className={`mt-1.5 text-[11px] font-bold leading-snug ${active ? "text-emerald-900" : "text-slate-700"}`}>{item.title}</p>
@@ -1379,13 +1379,13 @@ export default function PromoPage(): React.ReactNode {
           {/* Kolom kanan: detail & exporter */}
           <aside className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs ring-1 ring-slate-100">
-              <p className="text-[10px] font-bold tracking-widest text-emerald-700">{showcase.eyebrow}</p>
+              <p className="text-[10px] font-bold tracking-widest text-[#C2410C]">{showcase.eyebrow}</p>
               <h2 className="mt-2 text-lg font-bold leading-snug tracking-tight text-slate-900">{showcase.title}</h2>
               <p className="mt-1 text-xs font-semibold text-indigo-700">{showcase.audience}</p>
               <p className="mt-3 text-xs leading-5 text-slate-500">{showcase.description}</p>
               <div className="mt-4 flex flex-wrap gap-1.5">
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">{showcase.durationLabel}</span>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">1920 × 1080 Full HD</span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 ring-1 ring-[#FDBA74]">1920 × 1080 Full HD</span>
               </div>
             </div>
 
@@ -1429,7 +1429,7 @@ export default function PromoPage(): React.ReactNode {
               )}
 
               {exportMessage && (
-                <p className={`mt-3 rounded-lg px-3 py-2 text-[11px] font-medium ${exportMessage.startsWith("Selesai") ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-600"}`}>
+                <p className={`mt-3 rounded-lg px-3 py-2 text-[11px] font-medium ${exportMessage.startsWith("Selesai") ? "bg-emerald-50 text-emerald-800 ring-1 ring-[#FDBA74]" : "bg-slate-100 text-slate-600"}`}>
                   {exportMessage}
                 </p>
               )}
@@ -1446,7 +1446,7 @@ export default function PromoPage(): React.ReactNode {
                 <li className="flex gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> Kirim file .webm ke grup WhatsApp sekolah.</li>
                 <li className="flex gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> Gunakan ← / → untuk lompat scene saat presentasi.</li>
               </ul>
-              <Link href="/login" className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 hover:text-emerald-950">
+              <Link href="/login" className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 hover:text-[#7C2D12]">
                 Masuk ke ruang kerja Aksara Kelas <ChevronRight className="size-3.5" />
               </Link>
             </div>

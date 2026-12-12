@@ -6,6 +6,7 @@ import '../widgets/common.dart';
 import '../widgets/kai_widgets.dart';
 import '../widgets/term_widgets.dart';
 import 'admin_menus_screen.dart';
+import 'cbt_exam_screen.dart';
 import 'class_workspace_screen.dart';
 import 'dashboard_tab.dart';
 import 'lms_classrooms_screen.dart';
@@ -29,9 +30,10 @@ class _ShellDestination {
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, this.skipBootstrap = false});
+  const HomeShell({super.key, this.skipBootstrap = false, this.client});
 
   final bool skipBootstrap;
+  final ApiClient? client;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -40,14 +42,18 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   String _userKey = '';
 
-  String _currentKey() => '${apiClient.user?.id}|${apiClient.isImpersonating}';
+  ApiClient get _client => widget.client ?? apiClient;
+
+  String _currentKey() => '${_client.user?.id}|${_client.isImpersonating}';
 
   @override
   void initState() {
     super.initState();
     _userKey = _currentKey();
-    apiClient.addListener(_onAuthChanged);
-    if (!widget.skipBootstrap) {
+    _client.addListener(_onAuthChanged);
+    if (!widget.skipBootstrap &&
+        !_client.isTokenSession &&
+        !_client.isCbtExamSession) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         appSession.reset();
         appSession.bootstrap();
@@ -57,13 +63,13 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
-    apiClient.removeListener(_onAuthChanged);
+    _client.removeListener(_onAuthChanged);
     super.dispose();
   }
 
   /// Mulai ulang data saat pengguna berganti (mulai/akhiri pendampingan).
   void _onAuthChanged() {
-    if (!apiClient.isLoggedIn) {
+    if (!_client.isLoggedIn) {
       clearEvidenceImageCache();
       return;
     }
@@ -71,8 +77,10 @@ class _HomeShellState extends State<HomeShell> {
     if (next != _userKey) {
       _userKey = next;
       clearEvidenceImageCache();
-      appSession.reset();
-      appSession.bootstrap();
+      if (!_client.isTokenSession && !_client.isCbtExamSession) {
+        appSession.reset();
+        appSession.bootstrap();
+      }
     }
   }
 
@@ -173,8 +181,17 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([apiClient, appSession, appSession.tab]),
+      listenable: Listenable.merge([_client, appSession, appSession.tab]),
       builder: (context, _) {
+        if (_client.isCbtExamSession && _client.cbtTargetExamId.isNotEmpty) {
+          return CbtExamScreen(
+            key: ValueKey('cbt-session-${_client.cbtTargetExamId}'),
+            examId: _client.cbtTargetExamId,
+            client: _client,
+            isStandaloneSession: true,
+            onExitSession: () => _client.logout(),
+          );
+        }
         final destinations = _destinationsForCurrentRole();
         final tab = appSession.tab.value.clamp(0, destinations.length - 1);
         final key = appSession.termKey;
@@ -244,20 +261,20 @@ class _HomeShellState extends State<HomeShell> {
                         onDestinationSelected: (i) => appSession.tab.value = i,
                         labelType: NavigationRailLabelType.all,
                         backgroundColor: Colors.white,
-                        indicatorColor: const Color(0xFFD1FAE5),
+                        indicatorColor: AppColors.terracottaContainer,
                         selectedIconTheme:
-                            const IconThemeData(color: AppColors.emeraldDeep),
+                            const IconThemeData(color: AppColors.terracottaDeep),
                         unselectedIconTheme:
-                            const IconThemeData(color: AppColors.slate500),
+                            const IconThemeData(color: AppColors.charcoal),
                         selectedLabelTextStyle: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.emeraldDeep,
+                          color: AppColors.terracottaDeep,
                         ),
                         unselectedLabelTextStyle: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.slate500,
+                          color: AppColors.charcoal,
                         ),
                         destinations: [
                           for (final item in navItems)
@@ -288,7 +305,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// Header emerald ringkas untuk tab selain Beranda: judul + chip periode.
+/// Header Kertas Gading ringkas untuk tab selain Beranda: judul + chip periode.
 class _CompactHeader extends StatelessWidget {
   const _CompactHeader({required this.title});
 
@@ -305,12 +322,12 @@ class _CompactHeader extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 36),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+          border: Border.all(color: AppColors.warmBorder),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 14, color: Colors.white),
+          Icon(icon, size: 14, color: AppColors.terracotta),
           const SizedBox(width: 5),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
@@ -319,13 +336,13 @@ class _CompactHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                     fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white)),
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.espresso)),
           ),
           if (onTap != null) ...[
             const SizedBox(width: 3),
             const Icon(Icons.keyboard_arrow_down_rounded,
-                size: 16, color: Colors.white),
+                size: 16, color: AppColors.charcoal),
           ],
         ]),
       ),
@@ -340,14 +357,10 @@ class _CompactHeader extends StatelessWidget {
     final school = s.schoolName;
     final jenjang = s.schoolJenjang;
     return Container(
-      padding: EdgeInsets.fromLTRB(14, top + 8, 14, 14),
+      padding: EdgeInsets.fromLTRB(14, top + 10, 14, 12),
       decoration: const BoxDecoration(
-        gradient: heroGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        boxShadow: [
-          BoxShadow(
-              color: Color(0x26059669), blurRadius: 12, offset: Offset(0, 4))
-        ],
+        color: AppColors.ivory,
+        border: Border(bottom: BorderSide(color: AppColors.warmBorder)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -360,21 +373,22 @@ class _CompactHeader extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white)),
+                    color: AppColors.espresso)),
           ),
           if (jenjang.isNotEmpty)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.terracottaSoft,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppColors.terracottaBorder),
               ),
               child: Text(
                 jenjang,
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: AppColors.terracottaDeep,
                 ),
               ),
             ),
@@ -559,16 +573,16 @@ class _StudentTokenSessionBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFEEF2FF),
+      color: AppColors.terracottaSoft,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xFFC7D2FE))),
+          border: Border(bottom: BorderSide(color: AppColors.terracottaBorder)),
         ),
         child: Row(
           children: [
-            const Icon(Icons.key_rounded, size: 18, color: AppColors.indigo),
+            const Icon(Icons.key_rounded, size: 18, color: AppColors.terracotta),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -578,13 +592,13 @@ class _StudentTokenSessionBanner extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF312E81),
+                  color: AppColors.terracottaDeep,
                 ),
               ),
             ),
             TextButton(
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF312E81),
+                foregroundColor: AppColors.terracottaDeep,
                 minimumSize: const Size(48, 48),
               ),
               onPressed: onExit,

@@ -12,13 +12,17 @@ import (
 )
 
 type reportChecklistStudent struct {
-	StudentID       string          `json:"student_id"`
-	StudentName     string          `json:"student_name"`
-	Complete        bool            `json:"complete"`
-	Missing         []string        `json:"missing"`
-	RequiredGrades  int             `json:"required_grades"`
-	CompletedGrades int             `json:"completed_grades"`
-	Checks          map[string]bool `json:"checks"`
+	StudentID           string          `json:"student_id"`
+	StudentName         string          `json:"student_name"`
+	Complete            bool            `json:"complete"`
+	Missing             []string        `json:"missing"`
+	RequiredGrades      int             `json:"required_grades"`
+	CompletedGrades     int             `json:"completed_grades"`
+	MissingSubjects     []string        `json:"missing_subjects,omitempty"`
+	RequiredP5Projects  int             `json:"required_p5_projects,omitempty"`
+	CompletedP5Projects int             `json:"completed_p5_projects,omitempty"`
+	MissingP5Projects   []string        `json:"missing_p5_projects,omitempty"`
+	Checks              map[string]bool `json:"checks"`
 }
 
 type reportChecklistResult struct {
@@ -42,6 +46,8 @@ func buildReportChecklist(db database.Database, schoolID *string, classID, acade
 	if err := db.Where("id = ?", *schoolID).First(&school).Error(); err != nil {
 		result.SchoolComplete = false
 		result.MissingSchool = []string{"school_profile"}
+	} else if isKurmerSchool(school) {
+		return buildKurmerReportChecklist(db, school, classID, academicYear, semester)
 	} else if missing := missingRequiredSchoolProfileFields(school); len(missing) > 0 {
 		result.SchoolComplete = false
 		result.MissingSchool = missing

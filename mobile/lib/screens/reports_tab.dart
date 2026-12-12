@@ -9,6 +9,7 @@ import '../core/api_client.dart';
 import '../core/app_session.dart';
 import '../core/json_utils.dart';
 import '../widgets/common.dart';
+import 'kurmer_report_snapshot_screen.dart';
 import 'report_preview_screen.dart';
 
 /// Tab 3: kesiapan rapor per kelas, pratinjau & unduh PDF/Word.
@@ -48,6 +49,7 @@ class _ReportsTabState extends State<ReportsTab> {
   final Set<String> _loadingChecklist = {};
   final Map<String, String> _checklistError = {};
   final Set<String> _busy = {};
+  String _paper = 'a4';
 
   String get _effectiveRole =>
       ApiClient.normalizeRole(widget.roleOverride ?? apiClient.role);
@@ -145,11 +147,33 @@ class _ReportsTabState extends State<ReportsTab> {
     final bytes = await download(path, query: {
       'semester': appSession.semesterNo,
       'academic_year': appSession.yearLabel,
+      if (!cover && appSession.isSdSmpSma) 'paper': _paper,
       ...appSession.schoolQuery,
     });
     final label = cover ? 'Sampul_Biodata' : 'Isi_Rapor';
-    final fileName = '${label}_${safeFileName(studentName)}.pdf';
+    final paperSuffix =
+        (!cover && appSession.isSdSmpSma) ? '_${_paper.toUpperCase()}' : '';
+    final fileName = '${label}_${safeFileName(studentName)}$paperSuffix.pdf';
     return _PdfFile(bytes: bytes, fileName: fileName);
+  }
+
+  Future<void> _openKurmerSnapshot({
+    required String studentId,
+    required String studentName,
+  }) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => KurmerReportSnapshotScreen(
+          studentId: studentId,
+          studentName: studentName,
+          academicYear: appSession.yearLabel,
+          semester: appSession.semesterNo,
+          initialPaper: _paper,
+          downloadPdfFn: widget.downloadBytesFn,
+          saveFileFn: widget.saveFileFn,
+        ),
+      ),
+    );
   }
 
   Future<String?> _saveBytesToDevice(Uint8List bytes, String fileName) async {
@@ -313,6 +337,10 @@ class _ReportsTabState extends State<ReportsTab> {
           Text(subtitleText,
               style:
                   const TextStyle(color: AppColors.slate500, fontSize: 12.5)),
+          if (s.isSdSmpSma) ...[
+            const SizedBox(height: 10),
+            _paperSelectorBar(),
+          ],
           const SizedBox(height: 12),
           if (_isPortalUser) ...[
             if (portalStudents.isEmpty)
@@ -339,6 +367,66 @@ class _ReportsTabState extends State<ReportsTab> {
             for (var i = 0; i < classes.length; i++)
               _classCard(classes[i], i == 0),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _paperSelectorBar() {
+    Widget chip(String value, String label) {
+      final selected = _paper == value;
+      return Expanded(
+        child: Material(
+          color: selected ? AppColors.terracottaSoft : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: () => setState(() => _paper = value),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? AppColors.terracotta : AppColors.warmBorder,
+                  width: selected ? 1.5 : 1,
+                ),
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? AppColors.terracottaDark : AppColors.charcoal,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SoftCard(
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(left: 4, right: 10),
+            child: Text(
+              'Kertas:',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.charcoal,
+              ),
+            ),
+          ),
+          chip('a4', 'A4 (210×297)'),
+          const SizedBox(width: 8),
+          chip('f4', 'F4 (215×330)'),
         ],
       ),
     );
@@ -622,34 +710,19 @@ class _ReportsTabState extends State<ReportsTab> {
                 color: AppColors.slate700)),
       ]),
       const SizedBox(height: 6),
-      Row(children: [
-        actionBtn(
-          action: 'preview',
-          label: 'Preview',
-          ic: Icons.visibility_outlined,
-          primary: true,
-          onTap: () => _runPdf(
-              studentId: id,
-              studentName: name,
-              cover: cover,
-              action: 'preview'),
-        ),
-        const SizedBox(width: 6),
-        if (cover)
+      if (!cover && appSession.isSdSmpSma)
+        Row(children: [
+          actionBtn(
+            action: 'snapshot',
+            label: 'Lihat Rapor',
+            ic: Icons.visibility_outlined,
+            primary: true,
+            onTap: () => _openKurmerSnapshot(studentId: id, studentName: name),
+          ),
+          const SizedBox(width: 6),
           actionBtn(
             action: 'download',
-            label: 'Unduh',
-            ic: Icons.download_rounded,
-            onTap: () => _runPdf(
-                studentId: id,
-                studentName: name,
-                cover: true,
-                action: 'download'),
-          )
-        else ...[
-          actionBtn(
-            action: 'download',
-            label: 'PDF',
+            label: 'PDF (${_paper.toUpperCase()})',
             ic: Icons.download_rounded,
             onTap: () => _runPdf(
                 studentId: id,
@@ -657,15 +730,52 @@ class _ReportsTabState extends State<ReportsTab> {
                 cover: false,
                 action: 'download'),
           ),
-          const SizedBox(width: 6),
+        ])
+      else
+        Row(children: [
           actionBtn(
-            action: 'word',
-            label: 'Word',
-            ic: Icons.description_outlined,
-            onTap: () => _runWord(studentId: id, studentName: name),
+            action: 'preview',
+            label: 'Preview',
+            ic: Icons.visibility_outlined,
+            primary: true,
+            onTap: () => _runPdf(
+                studentId: id,
+                studentName: name,
+                cover: cover,
+                action: 'preview'),
           ),
-        ],
-      ]),
+          const SizedBox(width: 6),
+          if (cover)
+            actionBtn(
+              action: 'download',
+              label: 'Unduh',
+              ic: Icons.download_rounded,
+              onTap: () => _runPdf(
+                  studentId: id,
+                  studentName: name,
+                  cover: true,
+                  action: 'download'),
+            )
+          else ...[
+            actionBtn(
+              action: 'download',
+              label: 'PDF',
+              ic: Icons.download_rounded,
+              onTap: () => _runPdf(
+                  studentId: id,
+                  studentName: name,
+                  cover: false,
+                  action: 'download'),
+            ),
+            const SizedBox(width: 6),
+            actionBtn(
+              action: 'word',
+              label: 'Word',
+              ic: Icons.description_outlined,
+              onTap: () => _runWord(studentId: id, studentName: name),
+            ),
+          ],
+        ]),
     ]);
   }
 }

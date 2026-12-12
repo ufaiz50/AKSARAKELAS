@@ -638,10 +638,10 @@ class KaiBottomBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: AppColors.slate100),
+          border: Border.all(color: AppColors.warmBorder),
           boxShadow: const [
             BoxShadow(
-                color: Color(0x2E0F172A), blurRadius: 24, offset: Offset(0, 8))
+                color: Color(0x1E1C1917), blurRadius: 24, offset: Offset(0, 8))
           ],
         ),
         child: Row(children: [
@@ -684,13 +684,13 @@ class _NavButton extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFD1FAE5) : Colors.transparent,
+          color: selected ? AppColors.terracottaContainer : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(selected ? item.selectedIcon : item.icon,
               size: 23,
-              color: selected ? AppColors.emeraldDeep : AppColors.slate500),
+              color: selected ? AppColors.terracottaDeep : AppColors.charcoal),
           const SizedBox(height: 2),
           Text(item.label,
               maxLines: 1,
@@ -699,7 +699,7 @@ class _NavButton extends StatelessWidget {
                   fontSize: 10.5,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   color:
-                      selected ? AppColors.emeraldDeep : AppColors.slate500)),
+                      selected ? AppColors.terracottaDeep : AppColors.charcoal)),
         ]),
       ),
     );

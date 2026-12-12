@@ -2,28 +2,51 @@ import 'package:flutter/material.dart';
 
 export '../core/json_utils.dart' show formatIndoShortDate;
 
-/// Palet Kindergarten: Emerald Sage, Warm Indigo, dan netral slate lembut.
+/// Palet Aksara Kelas: Terracotta & Kertas Gading untuk ekosistem SD–SMP–SMA.
 class AppColors {
-  static const Color emerald = Color(0xFF059669);
-  static const Color emeraldDark = Color(0xFF047857);
-  static const Color emeraldDeep = Color(0xFF065F46);
-  static const Color emeraldLight = Color(0xFF10B981);
-  static const Color coral = Color(0xFFF97316);
-  static const Color indigo = Color(0xFF4F46E5);
-  static const Color slate50 = Color(0xFFF8FAFC);
-  static const Color slate100 = Color(0xFFF1F5F9);
-  static const Color slate200 = Color(0xFFE2E8F0);
-  static const Color slate400 = Color(0xFF94A3B8);
-  static const Color slate500 = Color(0xFF64748B);
-  static const Color slate600 = Color(0xFF475569);
-  static const Color slate700 = Color(0xFF334155);
-  static const Color slate900 = Color(0xFF0F172A);
+  // Primary Terracotta & Secondary Warm Ochre
+  static const Color terracotta = Color(0xFFC2410C);
+  static const Color terracottaDark = Color(0xFF9A3412);
+  static const Color terracottaDeep = Color(0xFF7C2D12);
+  static const Color terracottaLight = Color(0xFFEA580C);
+  static const Color terracottaSoft = Color(0xFFFFF3EB);
+  static const Color terracottaContainer = Color(0xFFFFEDD5);
+  static const Color terracottaBorder = Color(0xFFFDBA74);
+  static const Color ochre = Color(0xFFB45309);
+  static const Color amber = Color(0xFFD97706);
+
+  // Warm Ivory Paper & Stone Neutrals
+  static const Color ivory = Color(0xFFFAF7F2);
+  static const Color ivorySubtle = Color(0xFFF4EDE2);
+  static const Color warmBorder = Color(0xFFE7DFD3);
+  static const Color espresso = Color(0xFF1C1917);
+  static const Color charcoal = Color(0xFF57534E);
+
+  // Semantic Muted Forest Sage (status positif: Hadir, Tersimpan, Lulus, Aktif)
+  static const Color sage = Color(0xFF15803D);
+  static const Color sageDark = Color(0xFF166534);
+
+  // Backwards-compatible brand aliases mapped to Terracotta & Warm Stone
+  static const Color emerald = terracotta;
+  static const Color emeraldDark = terracottaDark;
+  static const Color emeraldDeep = terracottaDeep;
+  static const Color emeraldLight = amber;
+  static const Color coral = Color(0xFFEA580C);
+  static const Color indigo = Color(0xFFB45309);
+  static const Color slate50 = ivory;
+  static const Color slate100 = ivorySubtle;
+  static const Color slate200 = warmBorder;
+  static const Color slate400 = Color(0xFFA8A29E);
+  static const Color slate500 = Color(0xFF78716C);
+  static const Color slate600 = charcoal;
+  static const Color slate700 = Color(0xFF44403C);
+  static const Color slate900 = espresso;
 }
 
 const LinearGradient heroGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFF065F46), Color(0xFF059669), Color(0xFF10B981)],
+  colors: [Color(0xFF7C2D12), Color(0xFFC2410C), Color(0xFFD97706)],
 );
 
 /// Lencana kecil transparan di atas gradient.
@@ -109,7 +132,7 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
         content: Text(message),
         behavior: SnackBarBehavior.floating,
         backgroundColor:
-            error ? const Color(0xFF9F1239) : AppColors.emeraldDark,
+            error ? const Color(0xFF9F1239) : AppColors.espresso,
         duration: Duration(seconds: error ? 5 : 2),
       ),
     );
@@ -157,12 +180,12 @@ class SaveIndicator extends StatelessWidget {
           liveRegion: true,
           excludeSemantics: true,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.check_circle, size: 18, color: AppColors.emerald),
+            const Icon(Icons.check_circle, size: 18, color: AppColors.sage),
             if (showText)
               const Padding(
                 padding: EdgeInsets.only(left: 4),
                 child: Text('Tersimpan',
-                    style: TextStyle(fontSize: 12, color: AppColors.emeraldDark)),
+                    style: TextStyle(fontSize: 12, color: AppColors.sageDark)),
               ),
           ]),
         );
@@ -247,7 +270,7 @@ const ChipTone toneIndigo =
 
 /// Palet avatar pastel: Emerald, Indigo, Sky, Violet, Amber, Rose.
 const List<ChipTone> kAvatarTones = [
-  ChipTone(Color(0xFFD1FAE5), Color(0xFFA7F3D0), Color(0xFF047857)),
+  ChipTone(Color(0xFFFFEDD5), Color(0xFFFDBA74), Color(0xFF9A3412)),
   ChipTone(Color(0xFFE0E7FF), Color(0xFFC7D2FE), Color(0xFF3730A3)),
   ChipTone(Color(0xFFE0F2FE), Color(0xFFBAE6FD), Color(0xFF075985)),
   ChipTone(Color(0xFFEDE9FE), Color(0xFFDDD6FE), Color(0xFF5B21B6)),
@@ -320,8 +343,8 @@ class EmptyState extends StatelessWidget {
             width: 72,
             height: 72,
             decoration: const BoxDecoration(
-                color: Color(0xFFECFDF5), shape: BoxShape.circle),
-            child: Icon(icon, size: 36, color: AppColors.emerald),
+                color: AppColors.terracottaSoft, shape: BoxShape.circle),
+            child: Icon(icon, size: 36, color: AppColors.terracotta),
           ),
           const SizedBox(height: 14),
           Text(title,

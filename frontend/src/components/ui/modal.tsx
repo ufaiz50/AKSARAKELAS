@@ -69,7 +69,7 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-end justify-center p-2 sm:items-center sm:p-4">
-      <button className="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px]" onClick={() => onCloseRef.current()} aria-label="Close modal" />
+      <button className="absolute inset-0 bg-[#1C1917]/55 backdrop-blur-[2px]" onClick={() => onCloseRef.current()} aria-label="Close modal" />
 
       <div
         ref={dialogRef}
@@ -77,13 +77,13 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-t-2xl border border-white/70 bg-white p-4 shadow-2xl outline-none animate-in fade-in zoom-in-95 sm:max-h-[85vh] sm:rounded-2xl sm:p-5 md:p-6 [&_.modal-footer]:sticky [&_.modal-footer]:-bottom-4 sm:[&_.modal-footer]:-bottom-5 md:[&_.modal-footer]:-bottom-6 [&_.modal-footer]:z-20 [&_.modal-footer]:-mx-4 [&_.modal-footer]:-mb-4 [&_.modal-footer]:mt-4 [&_.modal-footer]:border-t [&_.modal-footer]:border-slate-200 [&_.modal-footer]:bg-white [&_.modal-footer]:px-4 [&_.modal-footer]:pb-4 [&_.modal-footer]:pt-4 sm:[&_.modal-footer]:-mx-5 sm:[&_.modal-footer]:-mb-5 sm:[&_.modal-footer]:px-5 sm:[&_.modal-footer]:pb-5 md:[&_.modal-footer]:-mx-6 md:[&_.modal-footer]:-mb-6 md:[&_.modal-footer]:px-6 md:[&_.modal-footer]:pb-6"
+        className="relative max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-t-2xl border border-[#E7DFD3] bg-white p-4 shadow-2xl outline-none animate-in fade-in zoom-in-95 sm:max-h-[85vh] sm:rounded-2xl sm:p-5 md:p-6 [&_.modal-footer]:sticky [&_.modal-footer]:-bottom-4 sm:[&_.modal-footer]:-bottom-5 md:[&_.modal-footer]:-bottom-6 [&_.modal-footer]:z-20 [&_.modal-footer]:-mx-4 [&_.modal-footer]:-mb-4 [&_.modal-footer]:mt-4 [&_.modal-footer]:border-t [&_.modal-footer]:border-[#E7DFD3] [&_.modal-footer]:bg-white [&_.modal-footer]:px-4 [&_.modal-footer]:pb-4 [&_.modal-footer]:pt-4 sm:[&_.modal-footer]:-mx-5 sm:[&_.modal-footer]:-mb-5 sm:[&_.modal-footer]:px-5 sm:[&_.modal-footer]:pb-5 md:[&_.modal-footer]:-mx-6 md:[&_.modal-footer]:-mb-6 md:[&_.modal-footer]:px-6 md:[&_.modal-footer]:pb-6"
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 id={titleId} className="text-lg font-semibold text-slate-900">{title}</h2>
+          <h2 id={titleId} className="font-display text-lg font-bold text-[#1C1917]">{title}</h2>
           <button
             onClick={() => onCloseRef.current()}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-600 transition duration-150 hover:bg-slate-100"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E7DFD3] p-1.5 text-[#57534E] transition duration-150 hover:bg-[#FAF7F2] hover:text-[#1C1917]"
             aria-label="Close"
           >
             <X className="size-4" />

@@ -652,7 +652,7 @@ class _SubscriptionStatusCard extends StatelessWidget {
           FilledButton.icon(
             style: FilledButton.styleFrom(
               minimumSize: const Size(0, 44),
-              backgroundColor: const Color(0xFF059669),
+              backgroundColor: AppColors.terracotta,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -745,7 +745,7 @@ class _IdCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x3D059669), blurRadius: 20, offset: Offset(0, 8))
+              color: Color(0x3DC2410C), blurRadius: 20, offset: Offset(0, 8))
         ],
       ),
       padding: const EdgeInsets.all(18),

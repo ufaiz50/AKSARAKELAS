@@ -111,7 +111,7 @@ export function validateLmsUploadFile(
 
 export async function uploadMediaFile(params: {
   file: File;
-  scope: "lms_material" | "assignment_submission";
+  scope: "lms_material" | "assignment_submission" | "cbt_question_media";
   ownerEntityType?: string;
   ownerEntityId?: string;
   schoolId?: string | null;

@@ -20,12 +20,11 @@ import {
   FolderTree,
   KeyRound,
   Layers,
+  Library,
   Link2,
   LogOut,
   Menu,
   MessageCircle,
-  PanelLeftClose,
-  PanelLeftOpen,
   School2,
   ShieldCheck,
   SlidersHorizontal,
@@ -59,18 +58,23 @@ function formatLicenseDate(iso?: string | null): string {
   return formatted === "-" ? "" : formatted;
 }
 
-type MenuItem = {
+type SubNavItem = {
   href: string;
   label: string;
   labelForRole?: Partial<Record<CanonicalRole, string>>;
   sdLabel?: string;
   icon: React.ComponentType<{ className?: string }>;
   roles: CanonicalRole[];
+  matchPrefixes?: string[];
 };
 
-type MenuSection = {
-  title: string;
-  items: MenuItem[];
+type DomainTab = {
+  id: string;
+  label: string;
+  labelForRole?: Partial<Record<CanonicalRole, string>>;
+  roles: CanonicalRole[];
+  defaultHref: string;
+  items: SubNavItem[];
 };
 
 const ALL_7_ROLES: CanonicalRole[] = [
@@ -95,54 +99,51 @@ const STAFF_WRITE_ROLES: CanonicalRole[] = ["super_admin", "admin", "wali_kelas"
 const OVERSIGHT_ROLES: CanonicalRole[] = ["super_admin", "admin", "kepsek"];
 const ADMIN_ROLES: CanonicalRole[] = ["super_admin", "admin"];
 
-const menuSections: MenuSection[] = [
+const DOMAIN_TABS: DomainTab[] = [
   {
-    title: "Akademik",
+    id: "beranda",
+    label: "Beranda",
+    roles: ALL_7_ROLES,
+    defaultHref: "/dashboard",
+    items: [{ href: "/dashboard", label: "Beranda", icon: BarChart3, roles: ALL_7_ROLES }],
+  },
+  {
+    id: "kelas",
+    label: "Kelas Virtual",
+    labelForRole: {
+      siswa: "Kelas & Jadwal",
+      orang_tua: "Kelas & Jadwal",
+    },
+    roles: ALL_7_ROLES,
+    defaultHref: "/kelas",
     items: [
-      { href: "/dashboard", label: "Dasbor", icon: BarChart3, roles: ALL_7_ROLES },
-      { href: "/kelas", label: "Kelas Virtual", icon: BookOpen, roles: ALL_7_ROLES },
+      { href: "/kelas", label: "Ruang Kelas", icon: BookOpen, roles: ALL_7_ROLES },
       { href: "/schedules", label: "Jadwal Pelajaran", icon: CalendarClock, roles: ALL_7_ROLES },
+    ],
+  },
+  {
+    id: "cbt",
+    label: "CBT & Soal",
+    roles: STAFF_ROLES,
+    defaultHref: "/cbt/bank",
+    items: [
       {
-        href: "/teaching-assignments",
-        label: "Penugasan Guru",
-        icon: Briefcase,
+        href: "/cbt/bank",
+        label: "Bank Soal",
+        icon: Library,
         roles: STAFF_ROLES,
+        matchPrefixes: ["/cbt/bank", "/cbt/exams"],
       },
-      { href: "/students", label: "Data Siswa", icon: Users, roles: STAFF_ROLES },
-      { href: "/classes", label: "Kelas & Rombel", icon: School2, roles: OVERSIGHT_ROLES },
+      { href: "/kelas", label: "Ujian di Kelas", icon: BookOpen, roles: STAFF_ROLES },
     ],
   },
   {
-    title: "Penilaian & Rapor",
+    id: "nilai",
+    label: "Buku Nilai",
+    roles: STAFF_WRITE_ROLES,
+    defaultHref: "/grades",
     items: [
-      {
-        href: "/grades",
-        label: "Input Penilaian",
-        icon: BookOpenCheck,
-        roles: STAFF_WRITE_ROLES,
-      },
-      {
-        href: "/reports",
-        label: "Cetak & Rapor",
-        labelForRole: {
-          siswa: "Rapor Saya",
-          orang_tua: "Rapor Anak",
-        },
-        icon: ClipboardList,
-        roles: ALL_7_ROLES,
-      },
-      {
-        href: "/subjects",
-        label: "Elemen & Capaian",
-        sdLabel: "Mata Pelajaran & CP",
-        icon: BookText,
-        roles: ADMIN_ROLES,
-      },
-    ],
-  },
-  {
-    title: "Master Data",
-    items: [
+      { href: "/grades", label: "Buku Nilai", icon: BookOpenCheck, roles: STAFF_WRITE_ROLES },
       {
         href: "/assessment-types",
         label: "Tipe Penilaian",
@@ -155,50 +156,92 @@ const menuSections: MenuSection[] = [
         icon: FolderTree,
         roles: ADMIN_ROLES,
       },
+    ],
+  },
+  {
+    id: "raport",
+    label: "E-Raport",
+    labelForRole: {
+      siswa: "Rapor Saya",
+      orang_tua: "Rapor Anak",
+    },
+    roles: ALL_7_ROLES,
+    defaultHref: "/reports",
+    items: [
+      {
+        href: "/reports",
+        label: "Rapor Siswa",
+        labelForRole: {
+          siswa: "Rapor Saya",
+          orang_tua: "Rapor Anak",
+        },
+        icon: ClipboardList,
+        roles: ALL_7_ROLES,
+      },
       {
         href: "/report-categories",
         label: "Kategori Rapor",
         icon: Layers,
         roles: ADMIN_ROLES,
       },
-    ],
-  },
-  {
-    title: "Administrasi Sekolah",
-    items: [
-      {
-        href: "/teachers",
-        label: "Pengguna & Pendidik",
-        icon: UserCog,
-        roles: ADMIN_ROLES,
-      },
-      {
-        href: "/parent-links",
-        label: "Tautan Orang Tua",
-        labelForRole: {
-          orang_tua: "Anak Tertaut",
-        },
-        icon: Link2,
-        roles: ["super_admin", "admin", "orang_tua"],
-      },
-      {
-        href: "/academics",
-        label: "Tahun Akademik",
-        icon: CalendarDays,
-        roles: ADMIN_ROLES,
-      },
-      {
-        href: "/excel",
-        label: "Import / Export",
-        icon: FileSpreadsheet,
-        roles: ADMIN_ROLES,
-      },
       {
         href: "/school-profile",
-        label: "Profil Sekolah",
+        label: "Profil & Kop Sekolah",
         icon: Building2,
         roles: OVERSIGHT_ROLES,
       },
+    ],
+  },
+  {
+    id: "anak",
+    label: "Anak Tertaut",
+    roles: ["orang_tua"],
+    defaultHref: "/parent-links",
+    items: [
+      {
+        href: "/parent-links",
+        label: "Anak Tertaut",
+        icon: Link2,
+        roles: ["orang_tua"],
+      },
+    ],
+  },
+  {
+    id: "akademik",
+    label: "Akademik",
+    roles: STAFF_ROLES,
+    defaultHref: "/students",
+    items: [
+      { href: "/academics", label: "Tahun Ajaran", icon: CalendarDays, roles: ADMIN_ROLES },
+      {
+        href: "/classes",
+        label: "Rombel",
+        icon: School2,
+        roles: OVERSIGHT_ROLES,
+        matchPrefixes: ["/classes"],
+      },
+      {
+        href: "/subjects",
+        label: "Elemen & Capaian",
+        sdLabel: "Mapel & CP",
+        icon: BookText,
+        roles: ADMIN_ROLES,
+      },
+      { href: "/students", label: "Siswa", icon: Users, roles: STAFF_ROLES },
+      { href: "/teachers", label: "Guru & Akun", icon: UserCog, roles: ADMIN_ROLES },
+      {
+        href: "/teaching-assignments",
+        label: "Penugasan",
+        icon: Briefcase,
+        roles: STAFF_ROLES,
+      },
+      {
+        href: "/parent-links",
+        label: "Tautan Ortu",
+        icon: Link2,
+        roles: ADMIN_ROLES,
+      },
+      { href: "/excel", label: "Impor Excel", icon: FileSpreadsheet, roles: ADMIN_ROLES },
       {
         href: "/schools",
         label: "Kelola Sekolah",
@@ -221,7 +264,7 @@ function getBottomNavItems(
   }
   if (role === "siswa") {
     return [
-      { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
+      { href: "/dashboard", label: "Beranda", icon: BarChart3 },
       { href: "/kelas", label: "Kelas", icon: BookOpen },
       { href: "/schedules", label: "Jadwal", icon: CalendarClock },
       { href: "/reports", label: "Rapor", icon: ClipboardList },
@@ -229,7 +272,7 @@ function getBottomNavItems(
   }
   if (role === "orang_tua") {
     return [
-      { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
+      { href: "/dashboard", label: "Beranda", icon: BarChart3 },
       { href: "/kelas", label: "Kelas", icon: BookOpen },
       { href: "/parent-links", label: "Anak", icon: Link2 },
       { href: "/reports", label: "Rapor", icon: ClipboardList },
@@ -237,32 +280,29 @@ function getBottomNavItems(
   }
   if (role === "kepsek") {
     return [
-      { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
+      { href: "/dashboard", label: "Beranda", icon: BarChart3 },
       { href: "/kelas", label: "Kelas", icon: BookOpen },
       { href: "/classes", label: "Rombel", icon: School2 },
       { href: "/reports", label: "Rapor", icon: ClipboardList },
     ];
   }
   return [
-    { href: "/dashboard", label: "Dasbor", icon: BarChart3 },
+    { href: "/dashboard", label: "Beranda", icon: BarChart3 },
     { href: "/kelas", label: "Kelas", icon: BookOpen },
-    { href: "/grades", label: "Penilaian", icon: BookOpenCheck },
+    { href: "/grades", label: "Nilai", icon: BookOpenCheck },
     { href: "/reports", label: "Rapor", icon: ClipboardList },
   ];
 }
-
-const SIDEBAR_STORAGE_KEY = "eraport_sidebar_collapsed";
 
 const emptySubscribe = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
-function readSavedSidebarCollapsed(): boolean {
-  try {
-    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
-  } catch {
-    return false;
+function matchesHref(pathname: string, item: SubNavItem): boolean {
+  if (item.matchPrefixes && item.matchPrefixes.length > 0) {
+    return item.matchPrefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   }
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -287,12 +327,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const isClient = useSyncExternalStore(emptySubscribe, getClientSnapshot, getServerSnapshot);
-  const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [mobileMenuPathname, setMobileMenuPathname] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const sidebarCollapsed = sidebarOverride ?? (isClient ? readSavedSidebarCollapsed() : false);
   const mobileMenuOpen = mobileMenuPathname === pathname;
   const setMobileMenuOpen = (open: boolean) => {
     setMobileMenuPathname(open ? pathname : null);
@@ -305,6 +343,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const impersonating = isClient ? auth.isImpersonating() : false;
   const impersonatedBy = isClient ? auth.getImpersonatedBy() : null;
   const isTokenSession = isClient ? auth.isTokenSession() : false;
+  const isCbtExamSession = isClient ? auth.isCbtExamSession() : false;
+  const cbtTargetExamId = isClient ? auth.getCbtTargetExamId() : null;
   const studentSession = isClient ? auth.getStudentSession() : null;
   const [sessionRemainingLabel, setSessionRemainingLabel] = useState<string>("");
 
@@ -339,17 +379,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, [isTokenSession, studentSession?.expiresAt, queryClient, router]);
 
-  const toggleSidebar = () => {
-    const next = !sidebarCollapsed;
-    setSidebarOverride(next);
-    try {
-      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
-    } catch {
-      // ignore localStorage errors
-    }
-  };
-
-  // Fetch /me for avatar + display name (skip for student token sessions, which have no users row)
+  // Fetch /me for avatar + display name (skip for student token sessions)
   const { data: meData } = useQuery({
     queryKey: ["me", username ?? "", jwtSchoolId ?? ""],
     enabled: hasToken && !isTokenSession,
@@ -362,7 +392,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     staleTime: 5 * 60 * 1000,
   });
 
-  // Fetch academic years for active academic badge in header (skip for student token sessions)
+  // Fetch academic years for active academic badge in topbar
   const { data: yearsData } = useQuery({
     queryKey: ["academic-years-header", selectedSchoolId ?? jwtSchoolId ?? "", username ?? ""],
     enabled: hasToken && !isTokenSession,
@@ -432,8 +462,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   // 7-role route guard
   useEffect(() => {
     if (!role) return;
+    if (isCbtExamSession) {
+      const targetPath = cbtTargetExamId ? `/cbt/${encodeURIComponent(cbtTargetExamId)}` : "/cbt";
+      const onTargetExam = cbtTargetExamId
+        ? pathname === targetPath || pathname === `/cbt/${cbtTargetExamId}`
+        : pathname.startsWith("/cbt/");
+      if (!onTargetExam) {
+        router.replace(targetPath);
+      }
+      return;
+    }
     if (isTokenSession) {
-      const allowedTokenPaths = ["/kelas", "/schedules"];
+      const allowedTokenPaths = ["/kelas", "/schedules", "/cbt"];
       const ok = allowedTokenPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
       if (!ok) {
         const target = studentSession?.teachingAssignmentId
@@ -446,7 +486,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (!canAccessPath(role, pathname)) {
       router.replace("/dashboard");
     }
-  }, [pathname, role, router, isTokenSession, studentSession?.teachingAssignmentId]);
+  }, [
+    pathname,
+    role,
+    router,
+    isTokenSession,
+    isCbtExamSession,
+    cbtTargetExamId,
+    studentSession?.teachingAssignmentId,
+  ]);
 
   // Close profile dropdown when clicking outside
   useEffect(() => {
@@ -459,7 +507,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const resolveItemLabel = (item: MenuItem): string => {
+  const resolveSubLabel = (item: SubNavItem): string => {
     if (role && item.labelForRole?.[role]) {
       return item.labelForRole[role] as string;
     }
@@ -469,43 +517,76 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     return item.label;
   };
 
-  const filteredSections = useMemo(() => {
+  const resolveDomainLabel = (domain: DomainTab): string => {
+    if (role && domain.labelForRole?.[role]) {
+      return domain.labelForRole[role] as string;
+    }
+    return domain.label;
+  };
+
+  const visibleDomains = useMemo(() => {
     if (isTokenSession) {
       return [
         {
-          title: "Sesi Belajar",
+          id: "kelas",
+          label: "Kelas Virtual",
+          roles: ALL_7_ROLES,
+          defaultHref: "/kelas",
+          items: [{ href: "/kelas", label: "Ruang Kelas", icon: BookOpen, roles: ALL_7_ROLES }],
+        },
+        {
+          id: "jadwal",
+          label: "Jadwal",
+          roles: ALL_7_ROLES,
+          defaultHref: "/schedules",
           items: [
-            { href: "/kelas", label: "Kelas Virtual", icon: BookOpen, roles: ALL_7_ROLES },
             { href: "/schedules", label: "Jadwal Pelajaran", icon: CalendarClock, roles: ALL_7_ROLES },
           ],
         },
-      ];
+      ] satisfies DomainTab[];
     }
-    return menuSections
-      .map((section) => ({
-        ...section,
-        items: section.items.filter((item) => !role || item.roles.includes(role)),
-      }))
-      .filter((section) => section.items.length > 0);
+    return DOMAIN_TABS.filter((d) => !role || d.roles.includes(role))
+      .map((d) => {
+        const items = d.items.filter((it) => !role || it.roles.includes(role));
+        return {
+          ...d,
+          defaultHref: items[0]?.href ?? d.defaultHref,
+          items,
+        };
+      })
+      .filter((d) => d.items.length > 0);
   }, [role, isTokenSession]);
+
+  const activeDomain = useMemo(() => {
+    if (pathname.startsWith("/cbt/bank") || pathname.startsWith("/cbt/exams")) {
+      return visibleDomains.find((d) => d.id === "cbt") ?? visibleDomains[0] ?? null;
+    }
+    if (pathname.startsWith("/kelas") || pathname.startsWith("/schedules")) {
+      return (
+        visibleDomains.find(
+          (d) =>
+            (isTokenSession && pathname.startsWith("/schedules") && d.id === "jadwal") ||
+            d.id === "kelas",
+        ) ?? visibleDomains[0] ?? null
+      );
+    }
+    if (pathname.startsWith("/curriculum-templates")) {
+      return visibleDomains.find((d) => d.id === "akademik") ?? visibleDomains[0] ?? null;
+    }
+    for (const d of visibleDomains) {
+      if (d.items.some((item) => matchesHref(pathname, item))) {
+        return d;
+      }
+    }
+    return null;
+  }, [pathname, visibleDomains, isTokenSession]);
+
+  const showWorkspaceRibbon = Boolean(activeDomain && activeDomain.items.length > 1);
 
   const bottomNavItems = useMemo(
     () => getBottomNavItems(role, isTokenSession),
     [role, isTokenSession],
   );
-
-  const currentPageLabel = useMemo(() => {
-    for (const sec of menuSections) {
-      for (const item of sec.items) {
-        if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
-          return resolveItemLabel(item);
-        }
-      }
-    }
-    if (pathname.startsWith("/profile")) return "Profil Saya";
-    return "Aksara Kelas";
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname, role, isSdSmpSma]);
 
   const onStopImpersonation = () => {
     const restored = auth.stopImpersonation();
@@ -527,277 +608,212 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     router.push(wasTokenSession ? "/join" : "/login");
   };
 
-  return (
-    <div className="flex min-h-screen w-full bg-slate-50 text-slate-900">
-      {/* Mobile Sidebar Backdrop */}
-      {mobileMenuOpen && (
-        <div
-          className="no-print fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
+  const isDistractionFreeCbt =
+    isCbtExamSession ||
+    (pathname.startsWith("/cbt/") &&
+      !pathname.startsWith("/cbt/bank") &&
+      !pathname.startsWith("/cbt/exams/"));
 
-      {/* Unified Left Sidebar */}
-      <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200/90 bg-white transition-all duration-200 ease-out lg:sticky lg:top-0 lg:z-30 lg:h-screen ${
-          sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"
-        } ${mobileMenuOpen ? "w-64 translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"}`}
-      >
-        {/* Brand Header */}
-        <div
-          className={`flex h-16 shrink-0 items-center border-b border-slate-100 px-4 ${
-            sidebarCollapsed ? "lg:justify-center lg:px-2" : "justify-between"
-          }`}
-        >
-          <Link href={isTokenSession ? "/kelas" : "/dashboard"} className="flex min-w-0 items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.svg"
-              alt="Aksara Kelas"
-              className="size-9 shrink-0 rounded-xl object-contain"
-            />
-            <div
-              className={`min-w-0 transition-opacity duration-150 ${
-                sidebarCollapsed ? "lg:hidden" : "block"
-              }`}
-            >
-              <div className="truncate text-[15px] font-bold tracking-tight text-slate-900">
-                Aksara Kelas
-              </div>
-              <div className="truncate text-xs font-medium text-slate-500">
-                {schoolJenjang ? `Jenjang ${schoolJenjang} · Kurikulum Merdeka` : "Kurikulum Merdeka"}
+  if (isDistractionFreeCbt) {
+    return (
+      <div className="flex min-h-screen w-full flex-col bg-[#FAF7F2] text-[#1C1917]">
+        <header className="no-print sticky top-0 z-30 border-b border-[#E7DFD3] bg-[#FAF7F2]/95 backdrop-blur-md">
+          <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.svg"
+                alt="Aksara Kelas"
+                className="size-8 shrink-0 rounded-lg object-contain"
+              />
+              <div className="min-w-0">
+                <p className="truncate font-display text-sm font-bold tracking-tight text-[#1C1917]">
+                  Aksara Kelas · Mode Ujian CBT
+                </p>
+                <p className="truncate text-[11px] font-medium text-[#57534E]">
+                  {displayName}
+                  {studentSession?.sessionTitle ? ` · ${studentSession.sessionTitle}` : ""}
+                </p>
               </div>
             </div>
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden"
-            aria-label="Tutup menu"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        {/* Navigation Groups */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {role === "super_admin" && !pathname.startsWith("/schools") && (
-            <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-2 md:hidden">
-              <Building2 className="size-4 shrink-0 text-emerald-600" />
-              <span className="sr-only">Pilih Sekolah (menu seluler)</span>
-              <select
-                aria-label="Pilih Sekolah (menu seluler)"
-                value={selectedSchoolId ?? ""}
-                disabled={schoolsLoading}
-                onChange={(event) => setSelectedSchoolId(event.target.value || null)}
-                className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-slate-700 outline-none"
-              >
-                <option value="">- Semua Sekolah -</option>
-                {schools.map((school) => (
-                  <option key={getEntityId(school)} value={getEntityId(school)}>
-                    {school.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {filteredSections.map((section) => (
-            <div key={section.title}>
-              <div
-                className={`mb-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 ${
-                  sidebarCollapsed ? "lg:hidden" : "block"
-                }`}
-              >
-                {section.title}
-              </div>
-              <nav className="space-y-1">
-                {section.items.map((item) => (
-                  <NavItem
-                    key={item.href}
-                    href={item.href}
-                    label={resolveItemLabel(item)}
-                    pathname={pathname}
-                    icon={item.icon}
-                    collapsed={sidebarCollapsed}
-                  />
-                ))}
-              </nav>
-            </div>
-          ))}
-        </div>
-
-        {/* Bottom User Profile & Collapse Trigger */}
-        <div className="shrink-0 space-y-2 border-t border-slate-100 p-3">
-          <div
-            className={`flex items-center gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/80 p-2.5 ${
-              sidebarCollapsed ? "lg:justify-center lg:p-2" : ""
-            }`}
-          >
-            <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-700 text-xs font-bold text-white">
-              {avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={avatar} alt="avatar" className="size-full object-cover" />
-              ) : (
-                initials
+            <div className="flex shrink-0 items-center gap-2">
+              {isCbtExamSession && sessionRemainingLabel && (
+                <span className="hidden items-center gap-1 rounded-lg border border-[#FDBA74] bg-[#FFF3EB] px-2.5 py-1 font-mono text-[11px] font-bold text-[#9A3412] tabular-nums sm:inline-flex">
+                  <Clock className="size-3" />
+                  Sesi {sessionRemainingLabel}
+                </span>
               )}
-            </div>
-            <div className={`min-w-0 flex-1 ${sidebarCollapsed ? "lg:hidden" : "block"}`}>
-              <div className="truncate text-sm font-semibold text-slate-800">{displayName}</div>
-              <div className="mt-0.5 flex items-center">
-                <span
-                  className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold leading-none ${getRoleBadgeStyle(role)}`}
+              {!isCbtExamSession && (
+                <Link
+                  href="/kelas"
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[#E7DFD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#57534E] transition hover:bg-[#F4EDE2] hover:text-[#1C1917]"
                 >
-                  {getRoleLabel(role)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            title={
-              sidebarCollapsed
-                ? "Buka Sidebar (Perluas Menu)"
-                : "Kecilkan Sidebar (Perluas Area Kerja)"
-            }
-            className="hidden w-full items-center justify-center gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition duration-150 hover:bg-slate-50 hover:text-emerald-700 lg:flex"
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="size-4 text-emerald-700" />
-            ) : (
-              <>
-                <PanelLeftClose className="size-4 text-slate-500" />
-                <span>Sembunyikan Sidebar</span>
-              </>
-            )}
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="no-print sticky top-0 z-30">
-          {isTokenSession && studentSession && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-950 sm:px-6"
-            >
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-800">
-                  <KeyRound className="size-3" />
-                  Sesi Token Siswa
-                </span>
-                <span className="truncate font-bold text-slate-900">
-                  {studentSession.studentName}
-                </span>
-                <span className="text-indigo-400">·</span>
-                <span className="truncate text-indigo-900">{studentSession.sessionTitle}</span>
-                {sessionRemainingLabel && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100/90 px-2 py-0.5 text-[11px] font-bold text-indigo-900 tabular-nums">
-                    <Clock className="size-3" />
-                    Sisa {sessionRemainingLabel}
-                  </span>
-                )}
-              </div>
+                  Kelas Virtual
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-900 transition hover:bg-indigo-100"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#E7DFD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#57534E] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
               >
                 <LogOut className="size-3.5" />
-                Keluar Sesi
+                {isTokenSession ? "Keluar Sesi" : "Keluar"}
               </button>
             </div>
-          )}
+          </div>
+        </header>
+        <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6">
+          <div className="mx-auto w-full max-w-6xl">{children}</div>
+        </main>
+      </div>
+    );
+  }
 
-          {impersonating && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-2 bg-amber-400 px-4 py-1.5 text-xs font-semibold text-slate-950 sm:px-6 sm:py-2 sm:text-sm"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <UserCheck className="size-4 shrink-0" />
-                <span className="min-w-0">
-                  Mode Pendampingan: Masuk sebagai {displayName} ({getRoleLabel(role)} · @
-                  {username ?? "-"})
-                  {impersonatedBy ? ` oleh @${impersonatedBy}` : ""}
+  return (
+    <div className="flex min-h-screen w-full flex-col bg-[#FAF7F2] text-[#1C1917]">
+      {/* Sticky Top Chrome: Banners + Tier 1 Primary Academic Topbar + Tier 2 Contextual Workspace Ribbon */}
+      <div className="no-print sticky top-0 z-40">
+        {isTokenSession && studentSession && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[#FDBA74] bg-[#FFF3EB] px-4 py-2 text-xs font-semibold text-[#7C2D12] sm:px-6"
+          >
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#FDBA74] bg-white px-2 py-0.5 text-[11px] font-bold text-[#9A3412]">
+                <KeyRound className="size-3" />
+                Sesi Token Siswa
+              </span>
+              <span className="truncate font-bold text-[#1C1917]">
+                {studentSession.studentName}
+              </span>
+              <span className="text-[#C2410C]/50">·</span>
+              <span className="truncate text-[#9A3412]">{studentSession.sessionTitle}</span>
+              {sessionRemainingLabel && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-white/80 px-2 py-0.5 font-mono text-[11px] font-bold text-[#9A3412] tabular-nums ring-1 ring-[#FDBA74]">
+                  <Clock className="size-3" />
+                  Sisa {sessionRemainingLabel}
                 </span>
-              </div>
-              <button
-                type="button"
-                onClick={onStopImpersonation}
-                className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white transition duration-150 hover:bg-slate-800 sm:w-auto"
-              >
-                <LogOut className="size-3.5" />
-                Kembali ke Akun Admin
-              </button>
+              )}
             </div>
-          )}
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#FDBA74] bg-white px-2.5 py-1 text-xs font-semibold text-[#9A3412] transition hover:bg-[#FFEDD5]"
+            >
+              <LogOut className="size-3.5" />
+              Keluar Sesi
+            </button>
+          </div>
+        )}
 
-          {/* Unified Top Header */}
-          <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200/90 bg-white/95 px-4 backdrop-blur-md sm:px-6">
+        {impersonating && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/60 bg-amber-300/95 px-4 py-1.5 text-xs font-semibold text-[#1C1917] sm:px-6 sm:py-2 sm:text-sm"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <UserCheck className="size-4 shrink-0" />
+              <span className="min-w-0">
+                Mode Pendampingan: Masuk sebagai {displayName} ({getRoleLabel(role)} · @
+                {username ?? "-"})
+                {impersonatedBy ? ` oleh @${impersonatedBy}` : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onStopImpersonation}
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-[#FAF7F2] transition duration-150 hover:bg-[#292524] sm:w-auto"
+            >
+              <LogOut className="size-3.5" />
+              Kembali ke Akun Admin
+            </button>
+          </div>
+        )}
+
+        {/* TIER 1 — Primary Academic Topbar */}
+        <header className="border-b border-[#E7DFD3] bg-[#FAF7F2]/95 backdrop-blur-md">
+          <div className="mx-auto flex h-16 w-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
+            {/* Left: Terracotta Logo + Fraunces Wordmark + Jenjang Badge */}
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="inline-flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E7DFD3] bg-white text-[#1C1917] transition hover:bg-[#F4EDE2] lg:hidden"
                 aria-label="Buka navigasi"
               >
                 <Menu className="size-5" />
               </button>
 
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                title={
-                  sidebarCollapsed
-                    ? "Tampilkan Menu Sidebar"
-                    : "Sembunyikan Menu Sidebar (Layar Lebar)"
-                }
-                className="hidden size-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-slate-600 transition duration-150 hover:border-emerald-200 hover:bg-emerald-50/50 hover:text-emerald-700 lg:inline-flex"
-                aria-label="Toggle Sidebar"
+              <Link
+                href={isTokenSession ? "/kelas" : "/dashboard"}
+                className="flex min-w-0 items-center gap-2.5"
               >
-                {sidebarCollapsed ? (
-                  <PanelLeftOpen className="size-4" />
-                ) : (
-                  <PanelLeftClose className="size-4" />
-                )}
-              </button>
-
-              <div className="hidden h-5 w-px bg-slate-200 sm:block" />
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-bold text-slate-900">
-                    {currentPageLabel}
-                  </span>
-                  <span className="hidden text-slate-300 sm:inline">•</span>
-                  <span className="hidden truncate text-xs font-medium text-slate-600 sm:inline">
-                    {schoolName}
-                  </span>
-                  {schoolJenjang && (
-                    <span className="hidden shrink-0 rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-indigo-800 md:inline-flex">
-                      {schoolJenjang}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.svg"
+                  alt="Aksara Kelas"
+                  className="size-9 shrink-0 rounded-xl object-contain shadow-xs"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-display text-[17px] font-bold tracking-tight text-[#1C1917]">
+                      Aksara Kelas
                     </span>
-                  )}
+                    {schoolJenjang && (
+                      <span className="hidden shrink-0 rounded-md border border-[#FDBA74] bg-[#FFF3EB] px-1.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#9A3412] sm:inline-flex">
+                        {schoolJenjang}
+                      </span>
+                    )}
+                  </div>
+                  <div className="hidden max-w-[200px] truncate text-[11px] font-medium text-[#57534E] xl:block">
+                    {schoolName}
+                  </div>
                 </div>
-              </div>
+              </Link>
             </div>
 
-            {/* Right Header Controls */}
-            <div className="flex items-center gap-2.5">
+            {/* Center: Desktop Domain Tabs (Top-Level Navigation — ZERO left sidebar) */}
+            <nav
+              aria-label="Navigasi utama"
+              className="hidden h-full items-center gap-1 lg:flex"
+            >
+              {visibleDomains.map((domain) => {
+                const isActive = activeDomain?.id === domain.id;
+                return (
+                  <Link
+                    key={domain.id}
+                    href={domain.defaultHref}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`relative inline-flex h-full items-center px-3.5 text-[13.5px] font-semibold transition-colors ${
+                      isActive
+                        ? "text-[#9A3412]"
+                        : "text-[#57534E] hover:text-[#1C1917]"
+                    }`}
+                  >
+                    <span>{resolveDomainLabel(domain)}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-2.5 bottom-0 h-[2.5px] rounded-t-full bg-[#C2410C]"
+                      />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Right: School Switcher (super_admin), T.A. Pill, License Status, User Profile Popover */}
+            <div className="flex shrink-0 items-center gap-2">
               {role === "super_admin" && !pathname.startsWith("/schools") && (
-                <label className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 md:flex">
-                  <Building2 className="size-4 text-emerald-600" />
+                <label className="hidden items-center gap-2 rounded-xl border border-[#E7DFD3] bg-white px-2.5 py-1.5 md:flex">
+                  <Building2 className="size-4 text-[#C2410C]" />
                   <span className="sr-only">Pilih Sekolah</span>
                   <select
                     aria-label="Pilih Sekolah"
                     value={selectedSchoolId ?? ""}
                     disabled={schoolsLoading}
                     onChange={(event) => setSelectedSchoolId(event.target.value || null)}
-                    className="max-w-44 bg-transparent text-xs font-semibold text-slate-700 outline-none"
+                    className="max-w-40 bg-transparent text-xs font-semibold text-[#1C1917] outline-none"
                   >
                     <option value="">- Semua Sekolah -</option>
                     {schools.map((school) => (
@@ -810,12 +826,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               )}
 
               {/* Active Academic Year Pill */}
-              <div className="hidden items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3 py-1 text-xs font-semibold text-emerald-800 tabular-nums sm:inline-flex">
-                <CalendarDays className="size-3.5 text-emerald-600" />
-                <span>{activeAcademicYear}</span>
-              </div>
+              {!isTokenSession && (
+                <div className="hidden items-center gap-1.5 rounded-full border border-[#E7DFD3] bg-white px-3 py-1 text-xs font-semibold text-[#57534E] tabular-nums xl:inline-flex">
+                  <CalendarDays className="size-3.5 text-[#B45309]" />
+                  <span>{activeAcademicYear}</span>
+                </div>
+              )}
 
-              {/* Active Subscription Expiry Badge (Staff only, hide from siswa/orang_tua) */}
+              {/* Active Subscription Badge (Staff only) */}
               {role &&
                 role !== "super_admin" &&
                 !isStudentOrParent(role) &&
@@ -826,14 +844,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         ? `${schoolProfile?.subscription_plan || "Paket Tahunan"} — Masa tenggang s.d. ${formattedGraceUntil}`
                         : schoolProfile?.subscription_plan || "Paket Tahunan"
                     }
-                    className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums md:inline-flex ${
+                    className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums 2xl:inline-flex ${
                       isSubscriptionExpired
                         ? "border-rose-200 bg-rose-50 text-rose-700"
                         : isSubscriptionGrace
                           ? "border-amber-300 bg-amber-50 text-amber-900"
                           : effectiveSubscriptionStatus === "trial"
-                            ? "border-sky-200 bg-sky-50 text-sky-700"
-                            : "border-indigo-200/80 bg-indigo-50/70 text-indigo-800"
+                            ? "border-sky-200 bg-sky-50 text-sky-800"
+                            : "border-[#E7DFD3] bg-[#F4EDE2] text-[#57534E]"
                     }`}
                   >
                     {isSubscriptionExpired ? (
@@ -841,22 +859,16 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     ) : isSubscriptionGrace ? (
                       <AlertTriangle className="size-3.5 text-amber-600" />
                     ) : (
-                      <ShieldCheck
-                        className={`size-3.5 ${
-                          effectiveSubscriptionStatus === "trial"
-                            ? "text-sky-600"
-                            : "text-indigo-600"
-                        }`}
-                      />
+                      <ShieldCheck className="size-3.5 text-[#B45309]" />
                     )}
                     <span>
                       {isSubscriptionExpired
                         ? "Lisensi Kedaluwarsa"
                         : isSubscriptionGrace
                           ? formattedGraceUntil
-                            ? `Masa Tenggang s.d. ${formattedGraceUntil}`
+                            ? `Tenggang s.d. ${formattedGraceUntil}`
                             : "Masa Tenggang"
-                          : `Lisensi s.d. ${formattedSubscriptionExpiry}`}
+                          : `s.d. ${formattedSubscriptionExpiry}`}
                     </span>
                   </div>
                 )}
@@ -866,9 +878,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((v) => !v)}
-                  className="flex items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white py-1.5 pl-2 pr-2.5 text-left transition duration-150 hover:border-emerald-200 hover:bg-slate-50"
+                  className="flex items-center gap-2 rounded-xl border border-[#E7DFD3] bg-white py-1.5 pl-1.5 pr-2.5 text-left transition duration-150 hover:border-[#D6CBB9] hover:bg-[#FAF7F2]"
                 >
-                  <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-700 text-xs font-bold text-white">
+                  <div className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#C2410C] text-xs font-bold text-white">
                     {avatar ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={avatar} alt="avatar" className="size-full object-cover" />
@@ -876,23 +888,32 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                       initials
                     )}
                   </div>
-                  <div className="hidden max-w-[140px] md:block">
-                    <div className="truncate text-xs font-semibold leading-tight text-slate-800">
+                  <div className="hidden max-w-[130px] sm:block">
+                    <div className="truncate text-xs font-semibold leading-tight text-[#1C1917]">
                       {displayName}
                     </div>
-                    <div className="truncate text-[11px] font-medium leading-tight text-slate-500">
+                    <div className="truncate text-[11px] font-medium leading-tight text-[#57534E]">
                       {getRoleLabel(role)}
                     </div>
                   </div>
-                  <ChevronDown className="size-3.5 text-slate-400" />
+                  <ChevronDown className="size-3.5 text-[#78716C]" />
                 </button>
 
                 {dropdownOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-52 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg">
-                    <div className="border-b border-slate-100 px-3.5 py-2 md:hidden">
-                      <div className="truncate text-xs font-bold text-slate-900">{displayName}</div>
-                      <div className="text-[11px] font-medium text-slate-500">
-                        {getRoleLabel(role)}
+                  <div className="absolute right-0 z-50 mt-2 w-60 rounded-2xl border border-[#E7DFD3] bg-white py-2 shadow-xl shadow-stone-900/10">
+                    <div className="border-b border-[#F4EDE2] px-4 py-2.5">
+                      <div className="truncate text-sm font-bold text-[#1C1917]">{displayName}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-none ${getRoleBadgeStyle(role)}`}
+                        >
+                          {getRoleLabel(role)}
+                        </span>
+                        {!isTokenSession && (
+                          <span className="text-[11px] font-medium text-[#78716C] tabular-nums">
+                            {activeAcademicYear}
+                          </span>
+                        )}
                       </div>
                     </div>
                     {!isTokenSession && (
@@ -900,18 +921,18 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         <Link
                           href="/profile"
                           onClick={() => setDropdownOpen(false)}
-                          className="flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#1C1917] transition hover:bg-[#FAF7F2]"
                         >
-                          <UserRound className="size-4 text-slate-500" />
+                          <UserRound className="size-4 text-[#78716C]" />
                           Profil Saya
                         </Link>
-                        <hr className="my-1 border-slate-100" />
+                        <hr className="my-1 border-[#F4EDE2]" />
                       </>
                     )}
                     <button
                       type="button"
                       onClick={onLogout}
-                      className="flex w-full items-center gap-2.5 px-3.5 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-50"
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
                     >
                       <LogOut className="size-4" />
                       {isTokenSession ? "Keluar Sesi" : "Keluar Aplikasi"}
@@ -920,71 +941,227 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 )}
               </div>
             </div>
-          </header>
+          </div>
+        </header>
 
-          {/* Grace Period Warning Banner (non-blocking, staff only) */}
-          {isSubscriptionGrace && !isSubscriptionExpired && !isStudentOrParent(role) && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-950 sm:px-6 sm:text-sm"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <AlertTriangle className="size-4 shrink-0 text-amber-600" />
-                <span className="min-w-0">
-                  Masa aktif langganan sekolah telah berakhir dan kini dalam <b>Masa Tenggang</b>
-                  {formattedGraceUntil ? ` hingga ${formattedGraceUntil}` : " (30 hari)"}. Aplikasi
-                  masih dapat digunakan — segera perpanjang agar akses tidak terkunci ke Mode Baca
-                  Saja.
-                </span>
-              </div>
-              <a
-                href={whatsappRenewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition duration-150 hover:bg-amber-700 sm:w-auto"
-              >
-                <MessageCircle className="size-3.5" />
-                Perpanjang via WhatsApp
-              </a>
+        {/* TIER 2 — Contextual Workspace Ribbon (only when active domain has multiple sub-pages) */}
+        {showWorkspaceRibbon && activeDomain && (
+          <div className="border-b border-[#E7DFD3] bg-white/95 backdrop-blur-sm">
+            <div className="mx-auto flex w-full max-w-[1600px] items-center gap-1.5 overflow-x-auto px-4 py-2 sm:px-6">
+              <span className="mr-1 hidden shrink-0 text-[11px] font-bold uppercase tracking-wider text-[#78716C] md:inline">
+                {resolveDomainLabel(activeDomain)}
+              </span>
+              <span className="mr-1 hidden text-[#D6CBB9] md:inline">/</span>
+              {activeDomain.items.map((item) => {
+                const isItemActive =
+                  matchesHref(pathname, item) &&
+                  !(activeDomain.id === "cbt" && item.href === "/kelas");
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={`${activeDomain.id}-${item.href}`}
+                    href={item.href}
+                    aria-current={isItemActive ? "page" : undefined}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition duration-150 ${
+                      isItemActive
+                        ? "bg-[#FFF3EB] text-[#9A3412] ring-1 ring-[#FDBA74]"
+                        : "text-[#57534E] hover:bg-[#FAF7F2] hover:text-[#1C1917]"
+                    }`}
+                  >
+                    <Icon
+                      className={`size-3.5 ${
+                        isItemActive ? "text-[#C2410C]" : "text-[#78716C]"
+                      }`}
+                    />
+                    <span>{resolveSubLabel(item)}</span>
+                  </Link>
+                );
+              })}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* Expired Subscription Banner */}
-          {isSubscriptionExpired && !isStudentOrParent(role) && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-900 sm:px-6 sm:text-sm"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <AlertTriangle className="size-4 shrink-0 text-rose-600" />
-                <span className="min-w-0">
-                  Masa aktif langganan sekolah telah berakhir (Mode Baca Saja). Hubungi pengelola
-                  untuk perpanjangan.
-                </span>
-              </div>
-              <a
-                href={whatsappRenewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition duration-150 hover:bg-emerald-700 sm:w-auto"
-              >
-                <MessageCircle className="size-3.5" />
-                Perpanjang via WhatsApp
-              </a>
+        {/* Grace Period Warning Banner (non-blocking, staff only) */}
+        {isSubscriptionGrace && !isSubscriptionExpired && !isStudentOrParent(role) && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-950 sm:px-6 sm:text-sm"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600" />
+              <span className="min-w-0">
+                Masa aktif langganan sekolah telah berakhir dan kini dalam <b>Masa Tenggang</b>
+                {formattedGraceUntil ? ` hingga ${formattedGraceUntil}` : " (30 hari)"}. Aplikasi
+                masih dapat digunakan — segera perpanjang agar akses tidak terkunci ke Mode Baca
+                Saja.
+              </span>
             </div>
-          )}
-        </div>
+            <a
+              href={whatsappRenewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#B45309] px-3 py-1.5 text-xs font-semibold text-white transition duration-150 hover:bg-[#92400E] sm:w-auto"
+            >
+              <MessageCircle className="size-3.5" />
+              Perpanjang via WhatsApp
+            </a>
+          </div>
+        )}
 
-        {/* Page Content */}
-        <main className="flex-1 p-4 pb-20 sm:p-6 sm:pb-20 lg:p-7 lg:pb-6">
-          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
-        </main>
+        {/* Expired Subscription Banner */}
+        {isSubscriptionExpired && !isStudentOrParent(role) && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-900 sm:px-6 sm:text-sm"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0 text-rose-600" />
+              <span className="min-w-0">
+                Masa aktif langganan sekolah telah berakhir (Mode Baca Saja). Hubungi pengelola
+                untuk perpanjangan.
+              </span>
+            </div>
+            <a
+              href={whatsappRenewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition duration-150 hover:bg-[#9A3412] sm:w-auto"
+            >
+              <MessageCircle className="size-3.5" />
+              Perpanjang via WhatsApp
+            </a>
+          </div>
+        )}
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Navigation Sheet (< lg only — ZERO desktop sidebar) */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 lg:hidden">
+          <div
+            className="fixed inset-0 bg-[#1C1917]/45 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="fixed inset-y-0 left-0 flex w-80 max-w-[88vw] flex-col border-r border-[#E7DFD3] bg-[#FAF7F2] shadow-2xl">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E7DFD3] bg-white px-4">
+              <Link
+                href={isTokenSession ? "/kelas" : "/dashboard"}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-w-0 items-center gap-2.5"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.svg"
+                  alt="Aksara Kelas"
+                  className="size-8 shrink-0 rounded-xl object-contain"
+                />
+                <div className="min-w-0">
+                  <div className="truncate font-display text-base font-bold text-[#1C1917]">
+                    Aksara Kelas
+                  </div>
+                  <div className="truncate text-[11px] font-medium text-[#57534E]">
+                    {schoolName}
+                  </div>
+                </div>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex size-9 items-center justify-center rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] text-[#57534E] hover:text-[#1C1917]"
+                aria-label="Tutup menu"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+              {role === "super_admin" && !pathname.startsWith("/schools") && (
+                <label className="flex items-center gap-2 rounded-xl border border-[#E7DFD3] bg-white px-3 py-2.5">
+                  <Building2 className="size-4 shrink-0 text-[#C2410C]" />
+                  <span className="sr-only">Pilih Sekolah (menu seluler)</span>
+                  <select
+                    aria-label="Pilih Sekolah (menu seluler)"
+                    value={selectedSchoolId ?? ""}
+                    disabled={schoolsLoading}
+                    onChange={(event) => setSelectedSchoolId(event.target.value || null)}
+                    className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-[#1C1917] outline-none"
+                  >
+                    <option value="">- Semua Sekolah -</option>
+                    {schools.map((school) => (
+                      <option key={getEntityId(school)} value={getEntityId(school)}>
+                        {school.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {visibleDomains.map((domain) => (
+                <div key={domain.id}>
+                  <div className="mb-1.5 px-2 text-[11px] font-bold uppercase tracking-wider text-[#78716C]">
+                    {resolveDomainLabel(domain)}
+                  </div>
+                  <nav className="space-y-1">
+                    {domain.items.map((item) => {
+                      const active =
+                        matchesHref(pathname, item) &&
+                        !(domain.id === "cbt" && item.href === "/kelas");
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={`${domain.id}-${item.href}`}
+                          href={item.href}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                            active
+                              ? "bg-[#C2410C] text-white shadow-xs"
+                              : "text-[#1C1917] hover:bg-white"
+                          }`}
+                        >
+                          <Icon
+                            className={`size-4 shrink-0 ${
+                              active ? "text-white" : "text-[#78716C]"
+                            }`}
+                          />
+                          <span className="truncate">{resolveSubLabel(item)}</span>
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                </div>
+              ))}
+            </div>
+
+            <div className="shrink-0 border-t border-[#E7DFD3] bg-white p-4">
+              <div className="flex items-center gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#C2410C] text-xs font-bold text-white">
+                  {avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={avatar} alt="avatar" className="size-full object-cover" />
+                  ) : (
+                    initials
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-bold text-[#1C1917]">{displayName}</div>
+                  <div className="mt-0.5 text-xs font-medium text-[#57534E]">
+                    {getRoleLabel(role)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Workspace */}
+      <main className="flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 sm:pb-24 lg:px-8 lg:py-7 lg:pb-10">
+        <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+      </main>
+
+      {/* Mobile Bottom Navigation (< lg) */}
       <nav
         aria-label="Navigasi cepat"
-        className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E7DFD3] bg-[#FAF7F2]/95 px-1.5 py-1.5 backdrop-blur-md lg:hidden"
       >
         {bottomNavItems.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -996,8 +1173,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               aria-current={active ? "page" : undefined}
               className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition duration-150 ${
                 active
-                  ? "bg-emerald-50 text-emerald-700"
-                  : "text-slate-500 hover:bg-slate-50 hover:text-emerald-700"
+                  ? "bg-[#FFF3EB] text-[#9A3412]"
+                  : "text-[#57534E] hover:bg-white hover:text-[#9A3412]"
               }`}
             >
               <Icon className="size-5 shrink-0" />
@@ -1008,47 +1185,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold text-slate-500 transition duration-150 hover:bg-slate-50 hover:text-emerald-700"
+          className="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold text-[#57534E] transition duration-150 hover:bg-white hover:text-[#9A3412]"
         >
           <Menu className="size-5 shrink-0" />
           <span className="truncate">Menu</span>
         </button>
       </nav>
     </div>
-  );
-}
-
-function NavItem({
-  href,
-  label,
-  pathname,
-  icon: Icon,
-  collapsed,
-}: {
-  href: string;
-  label: string;
-  pathname: string;
-  icon: React.ComponentType<{ className?: string }>;
-  collapsed: boolean;
-}) {
-  const active = pathname === href || pathname.startsWith(`${href}/`);
-
-  return (
-    <Link
-      href={href}
-      title={collapsed ? label : undefined}
-      className={`group flex items-center rounded-xl px-3 py-2 text-sm font-medium transition duration-150 ${
-        active
-          ? "bg-emerald-700 font-semibold text-white"
-          : "text-slate-700 hover:bg-emerald-50/70 hover:text-emerald-900"
-      } ${collapsed ? "lg:justify-center lg:px-2.5" : "gap-3"}`}
-    >
-      <Icon
-        className={`size-4.5 shrink-0 transition-colors ${
-          active ? "text-white" : "text-slate-500 group-hover:text-emerald-700"
-        }`}
-      />
-      <span className={`truncate ${collapsed ? "lg:hidden" : "block"}`}>{label}</span>
-    </Link>
   );
 }

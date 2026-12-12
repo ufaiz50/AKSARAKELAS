@@ -60,26 +60,37 @@ class StudentSessionMeta {
     required this.sessionId,
     required this.sessionTitle,
     required this.sessionType,
+    this.targetEntityType = '',
+    this.targetEntityId,
+    this.tokenScope = '',
     this.nis = '',
     this.nisn = '',
     this.teachingAssignmentId,
     this.expiresAt = '',
   });
 
-  factory StudentSessionMeta.fromJson(JsonMap json) => StudentSessionMeta(
-        studentId: jStr(json['student_id']),
-        studentName: jStr(json['student_name'], 'Siswa'),
-        nis: jStr(json['nis']),
-        nisn: jStr(json['nisn']),
-        classId: jStr(json['class_id']),
-        sessionId: jStr(json['session_id']),
-        sessionTitle: jStr(json['session_title'], 'Sesi Belajar'),
-        sessionType: jStr(json['session_type'], 'lms_class'),
-        teachingAssignmentId: jStr(json['teaching_assignment_id']).isEmpty
-            ? null
-            : jStr(json['teaching_assignment_id']),
-        expiresAt: jStr(json['expires_at']),
-      );
+  factory StudentSessionMeta.fromJson(JsonMap json) {
+    final sessType = jStr(json['session_type'], 'lms_class');
+    final rawTargetId = jStr(json['target_entity_id']);
+    final rawScope = jStr(json['token_scope']);
+    return StudentSessionMeta(
+      studentId: jStr(json['student_id']),
+      studentName: jStr(json['student_name'], 'Siswa'),
+      nis: jStr(json['nis']),
+      nisn: jStr(json['nisn']),
+      classId: jStr(json['class_id']),
+      sessionId: jStr(json['session_id']),
+      sessionTitle: jStr(json['session_title'], 'Sesi Belajar'),
+      sessionType: sessType,
+      targetEntityType: jStr(json['target_entity_type']),
+      targetEntityId: rawTargetId.isEmpty ? null : rawTargetId,
+      tokenScope: rawScope.isEmpty ? sessType : rawScope,
+      teachingAssignmentId: jStr(json['teaching_assignment_id']).isEmpty
+          ? null
+          : jStr(json['teaching_assignment_id']),
+      expiresAt: jStr(json['expires_at']),
+    );
+  }
 
   final String studentId;
   final String studentName;
@@ -89,8 +100,15 @@ class StudentSessionMeta {
   final String sessionId;
   final String sessionTitle;
   final String sessionType;
+  final String targetEntityType;
+  final String? targetEntityId;
+  final String tokenScope;
   final String? teachingAssignmentId;
   final String expiresAt;
+
+  bool get isCbtExam =>
+      sessionType.trim().toLowerCase() == 'cbt_exam' ||
+      tokenScope.trim().toLowerCase() == 'cbt_exam';
 
   JsonMap toJson() => <String, dynamic>{
         'student_id': studentId,
@@ -101,6 +119,10 @@ class StudentSessionMeta {
         'session_id': sessionId,
         'session_title': sessionTitle,
         'session_type': sessionType,
+        if (targetEntityType.isNotEmpty) 'target_entity_type': targetEntityType,
+        if (targetEntityId != null && targetEntityId!.isNotEmpty)
+          'target_entity_id': targetEntityId,
+        if (tokenScope.isNotEmpty) 'token_scope': tokenScope,
         if (teachingAssignmentId != null && teachingAssignmentId!.isNotEmpty)
           'teaching_assignment_id': teachingAssignmentId,
         'expires_at': expiresAt,
@@ -125,14 +147,21 @@ class DownloadedMedia {
 
 /// Error API dengan pesan siap tampil untuk guru.
 class ApiException implements Exception {
-  ApiException(this.statusCode, this.message);
+  ApiException(this.statusCode, this.message, {this.errorCode});
 
   final int statusCode;
   final String message;
+  final String? errorCode;
 
   bool get isLocked => statusCode == 423;
   bool get isUnauthorized => statusCode == 401;
   bool get isSubscriptionExpired => statusCode == 402;
+  bool get isAttemptExpired =>
+      statusCode == 409 &&
+      (errorCode == 'attempt_expired' ||
+          errorCode == 'attempt_already_submitted' ||
+          message == 'attempt_expired' ||
+          message == 'attempt_already_submitted');
 
   @override
   String toString() => message;
@@ -273,6 +302,14 @@ class ApiClient extends ChangeNotifier {
   StudentSessionMeta? get studentSession => _studentSession;
   bool get isTokenSession =>
       _studentSession != null || jStr(claims['token_scope']).isNotEmpty;
+  bool get isCbtExamSession =>
+      jStr(claims['token_scope']).trim().toLowerCase() == 'cbt_exam' ||
+      (_studentSession?.isCbtExam ?? false);
+  String get cbtTargetExamId {
+    final fromClaim = jStr(claims['target_entity_id']).trim();
+    if (fromClaim.isNotEmpty) return fromClaim;
+    return (_studentSession?.targetEntityId ?? '').trim();
+  }
   bool get lastExpiredWasTokenSession => _lastExpiredWasTokenSession;
   String get studentId {
     final fromClaim = jStr(claims['student_id']);
@@ -590,6 +627,8 @@ class ApiClient extends ChangeNotifier {
     }
     final studentMap = jMap(map['student']);
     final sessionMap = jMap(map['session']);
+    final sessionType = jStr(sessionMap['session_type'], 'lms_class');
+    final rawTargetEntityId = jStr(sessionMap['target_entity_id']);
     final meta = StudentSessionMeta(
       studentId: jStr(studentMap['id']),
       studentName: jStr(studentMap['nama'], 'Siswa'),
@@ -598,7 +637,10 @@ class ApiClient extends ChangeNotifier {
       classId: jStr(sessionMap['class_id'], jStr(studentMap['class_id'])),
       sessionId: jStr(sessionMap['id']),
       sessionTitle: jStr(sessionMap['title'], 'Sesi Belajar'),
-      sessionType: jStr(sessionMap['session_type'], 'lms_class'),
+      sessionType: sessionType,
+      targetEntityType: jStr(sessionMap['target_entity_type']),
+      targetEntityId: rawTargetEntityId.isEmpty ? null : rawTargetEntityId,
+      tokenScope: sessionType,
       teachingAssignmentId: jStr(sessionMap['teaching_assignment_id']).isEmpty
           ? null
           : jStr(sessionMap['teaching_assignment_id']),
@@ -947,7 +989,15 @@ class ApiClient extends ChangeNotifier {
         return null;
       }
     }
-    throw ApiException(status, _errorMessage(status, text));
+    String? errCode;
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is Map && decoded['error'] != null) {
+        final raw = decoded['error'].toString().trim();
+        if (raw.isNotEmpty) errCode = raw;
+      }
+    } catch (_) {}
+    throw ApiException(status, _errorMessage(status, text), errorCode: errCode);
   }
 
   String _errorMessage(int status, String body) {
@@ -1201,6 +1251,93 @@ class ApiClient extends ChangeNotifier {
       }),
     );
     return jMap(res);
+  }
+
+  // ------------------------------------------------------- Fase 3: CBT ----
+
+  Future<List<JsonMap>> getClassroomCbtExams(String taId) async {
+    final res = await get('/cbt/classrooms/$taId/exams');
+    return jList(res);
+  }
+
+  Future<JsonMap> getCbtExamDetail(String examId) async {
+    final res = await get('/cbt/exams/$examId');
+    return jObject(res);
+  }
+
+  Future<JsonMap> startOrResumeCbtAttempt(String examId) async {
+    final res = await post('/cbt/exams/$examId/attempts', body: const <String, dynamic>{});
+    return jObject(res);
+  }
+
+  Future<JsonMap> getCbtAttempt(String attemptId) async {
+    final res = await get('/cbt/attempts/$attemptId');
+    return jObject(res);
+  }
+
+  Future<JsonMap> saveCbtAttemptAnswers(
+    String attemptId,
+    List<Map<String, dynamic>> answers,
+  ) async {
+    final res = await put(
+      '/cbt/attempts/$attemptId/answers',
+      body: {'answers': answers},
+    );
+    return jMap(res);
+  }
+
+  Future<JsonMap> submitCbtAttempt(String attemptId) async {
+    final res = await post('/cbt/attempts/$attemptId/submit', body: const <String, dynamic>{});
+    return jObject(res);
+  }
+
+  Future<JsonMap> getCbtAttemptResult(String attemptId) async {
+    final res = await get('/cbt/attempts/$attemptId/result');
+    return jObject(res);
+  }
+
+  // ------------------------------------------ Fase 3: E-Raport Kurmer v2 ---
+
+  /// Ambil snapshot JSON rapor siswa (v2 Kurikulum Merdeka SD-SMP-SMA atau v1 PAUD).
+  Future<JsonMap> getStudentReportSnapshot(
+    String studentId, {
+    required String academicYear,
+    required int semester,
+    Map<String, dynamic> extraQuery = const {},
+  }) async {
+    final res = await get(
+      '/reports/students/$studentId/snapshot',
+      query: {
+        'academic_year': academicYear,
+        'semester': semester,
+        ...extraQuery,
+      },
+    );
+    return jObject(res);
+  }
+
+  /// Unduh PDF rapor siswa dengan dukungan ukuran kertas (`a4` | `f4`).
+  Future<Uint8List> downloadStudentReportPdf(
+    String studentId, {
+    required String academicYear,
+    required int semester,
+    String paper = 'a4',
+    bool cover = false,
+    Map<String, dynamic> extraQuery = const {},
+  }) {
+    final normalizedPaper = paper.trim().toLowerCase() == 'f4' ? 'f4' : 'a4';
+    final path = cover
+        ? '/reports/students/$studentId/cover-pdf'
+        : '/reports/students/$studentId/pdf';
+    return downloadBytes(
+      path,
+      query: {
+        'academic_year': academicYear,
+        'semester': semester,
+        if (!cover) 'paper': normalizedPaper,
+        ...extraQuery,
+      },
+    );
   }
 
   /// Unggah media privat LMS via `/media/upload`.

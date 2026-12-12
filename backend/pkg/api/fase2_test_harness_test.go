@@ -339,19 +339,59 @@ func toF2Int64(v driver.Value) (int64, bool) {
 
 func (c *fase2Conn) insertRow(table, query string, args []driver.NamedValue) string {
 	cols := parseInsertedColumns(query)
-	row := make(map[string]driver.Value, len(cols)+2)
-	for i, col := range cols {
-		if i < len(args) {
-			row[strings.ToLower(col)] = args[i].Value
+	if len(cols) == 0 {
+		return uuid.NewString()
+	}
+
+	upper := strings.ToUpper(query)
+	isOnConflict := strings.Contains(upper, "ON CONFLICT")
+	rowCount := 1
+	if len(args) > len(cols) && len(args)%len(cols) == 0 {
+		rowCount = len(args) / len(cols)
+	}
+
+	lastID := ""
+	for r := 0; r < rowCount; r++ {
+		row := make(map[string]driver.Value, len(cols)+2)
+		base := r * len(cols)
+		for i, col := range cols {
+			if base+i < len(args) {
+				row[strings.ToLower(col)] = args[base+i].Value
+			}
 		}
+		id := valStr(row["id"])
+		if id == "" {
+			id = uuid.NewString()
+			row["id"] = id
+		}
+		lastID = id
+
+		if isOnConflict && table == "cbt_attempt_answers" {
+			attID := valStr(row["attempt_id"])
+			eqID := valStr(row["exam_question_id"])
+			newSeq, _ := toF2Int64(row["client_seq"])
+			updated := false
+			for _, existing := range c.store.tables[table] {
+				if valStr(existing["attempt_id"]) == attID && valStr(existing["exam_question_id"]) == eqID {
+					curSeq, _ := toF2Int64(existing["client_seq"])
+					if newSeq >= curSeq {
+						existing["answer_json"] = row["answer_json"]
+						existing["client_seq"] = row["client_seq"]
+						existing["is_flagged"] = row["is_flagged"]
+						existing["updated_at"] = row["updated_at"]
+					}
+					updated = true
+					break
+				}
+			}
+			if updated {
+				continue
+			}
+		}
+
+		c.store.tables[table] = append(c.store.tables[table], row)
 	}
-	id := valStr(row["id"])
-	if id == "" {
-		id = uuid.NewString()
-		row["id"] = id
-	}
-	c.store.tables[table] = append(c.store.tables[table], row)
-	return id
+	return lastID
 }
 
 func (c *fase2Conn) updateRows(table, query string, args []driver.NamedValue) int64 {
@@ -437,6 +477,11 @@ func (c *fase2Conn) ExecContext(_ context.Context, query string, args []driver.N
 
 	upper := strings.ToUpper(strings.TrimSpace(query))
 	table := extractF2Table(query)
+	if c.store.onQueryHook != nil {
+		if err := c.store.onQueryHook(table, query, args); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case strings.HasPrefix(upper, "INSERT"):
 		c.insertRow(table, query, args)

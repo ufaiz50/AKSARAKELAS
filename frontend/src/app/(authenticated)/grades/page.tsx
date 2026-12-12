@@ -24,6 +24,7 @@ import { AlertCircle, ChevronLeft, GraduationCap, Users, LayoutGrid, Check, Load
 
 import { compressImage } from "@/lib/image-compression";
 import { useSchool } from "@/context/school-context";
+import { SdSmpSmaGradesView } from "@/components/gradebook/sd-smp-sma-grades-view";
 
 type Enrollment = {
   id?: EntityId;
@@ -210,9 +211,24 @@ function parseWorkspaceTab(raw: string | null): WorkspaceTab | null {
 export default function GradesPage() {
   return (
     <Suspense fallback={<div className="rounded-2xl bg-white p-6 text-sm font-medium text-slate-500 ring-1 ring-slate-100">Memuat ruang penilaian...</div>}>
-      <GradesPageContent />
+      <GradesPageGate />
     </Suspense>
   );
+}
+
+function GradesPageGate() {
+  const { isSdSmpSma, isLoading } = useSchool();
+  if (isLoading) {
+    return (
+      <div className="rounded-2xl bg-white p-6 text-sm font-medium text-slate-500 ring-1 ring-slate-100">
+        Memuat ruang penilaian...
+      </div>
+    );
+  }
+  if (isSdSmpSma) {
+    return <SdSmpSmaGradesView />;
+  }
+  return <GradesPageContent />;
 }
 
 function GradesPageContent() {
@@ -351,7 +367,7 @@ function GradesPageContent() {
                   <div className="truncate text-[15px] font-bold text-slate-900">{c.name}</div>
                   <div className="text-xs font-medium text-slate-500">{c.level}</div>
                 </div>
-                <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200/60">
+                <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-[#FDBA74]/60">
                   <Users className="size-3.5 text-emerald-600" /> {numStudents} Siswa
                 </div>
               </div>
@@ -359,7 +375,7 @@ function GradesPageContent() {
               <button
                 onClick={() => setSelectedClass(c)}
                 disabled={classesQuery.isPending || studentsQuery.isPending}
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Buka Penilaian <LayoutGrid className="size-4" />
               </button>
@@ -402,13 +418,13 @@ function GradesPageContent() {
           {
             key: "enroll", header: "Total Siswa", render: (c) => {
               const numStudents = studentList.filter(s => s.class_id === getEntityId(c)).length;
-              return <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200/60"><Users className="size-3.5 text-emerald-600" /> {numStudents} Siswa</div>;
+              return <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-[#FDBA74]/60"><Users className="size-3.5 text-emerald-600" /> {numStudents} Siswa</div>;
             }
           },
           {
             key: "aksi", header: "Aksi", className: "text-right", render: (c) => (
               <div className="flex justify-end">
-                <button onClick={() => setSelectedClass(c)} disabled={classesQuery.isPending || studentsQuery.isPending} className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                <button onClick={() => setSelectedClass(c)} disabled={classesQuery.isPending || studentsQuery.isPending} className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white shadow-xs transition duration-150 hover:bg-[#9A3412] disabled:opacity-50 disabled:cursor-not-allowed">
                   Buka Penilaian <LayoutGrid className="size-4" />
                 </button>
               </div>
@@ -447,8 +463,8 @@ function getKurmerBadgeStyle(score: unknown): string {
   if (val.startsWith("BB") || val.startsWith("PERLU")) return "border-rose-200 bg-rose-50 text-rose-900 focus:border-rose-500";
   if (val.startsWith("MB") || val.startsWith("CUKUP")) return "border-amber-200 bg-amber-50 text-amber-900 focus:border-amber-500";
   if (val.startsWith("BSH") || val === "BAIK") return "border-sky-200 bg-sky-50 text-sky-900 focus:border-sky-500";
-  if (val.startsWith("BSB") || val.startsWith("MAMPU") || val.startsWith("SANGAT")) return "border-emerald-200 bg-emerald-50 text-emerald-900 focus:border-emerald-500";
-  return "border-slate-200 bg-white text-slate-900 focus:border-emerald-600";
+  if (val.startsWith("BSB") || val.startsWith("MAMPU") || val.startsWith("SANGAT")) return "border-emerald-200 bg-emerald-50 text-emerald-900 focus:border-[#C2410C]";
+  return "border-[#E7DFD3] bg-white text-slate-900 focus:border-[#C2410C]";
 }
 
 function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActive, semesters, onSemesterChange, onBack, initialTab, focusStudentId }: { cls: ClassItem; semesterId: EntityId; semesterNo: number; academicYear: string; isYearActive: boolean; semesters: SemesterItem[]; onSemesterChange: (semesterId: EntityId) => void; onBack: () => void; initialTab?: WorkspaceTab | null; focusStudentId?: string }) {
@@ -1072,14 +1088,14 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
   }, [gradeAutosave.statuses]);
 
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+    <div className="flex flex-col rounded-2xl border border-[#E7DFD3] bg-white shadow-xs overflow-hidden">
       {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
             title="Kembali ke Daftar Kelas"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition duration-150 hover:bg-slate-100"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E7DFD3] bg-white text-slate-700 transition duration-150 hover:bg-slate-100"
           >
             <ChevronLeft className="size-4.5" />
           </button>
@@ -1087,7 +1103,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
             type="button"
             onClick={() => setLeftPanelOpen((v) => !v)}
             title={leftPanelOpen ? "Sembunyikan Panel Kategori" : "Tampilkan Panel Kategori"}
-            className="hidden lg:inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition duration-150 hover:border-indigo-200 hover:text-indigo-600"
+            className="hidden lg:inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E7DFD3] bg-white text-slate-600 transition duration-150 hover:border-indigo-200 hover:text-indigo-600"
           >
             {leftPanelOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
           </button>
@@ -1103,7 +1119,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
           <div className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">
             {completenessList.filter((item) => item.is_complete).length}/{completenessList.length} Lengkap
           </div>
-          <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 shadow-2xs">
+          <div className="flex items-center gap-1.5 rounded-full border border-[#E7DFD3] bg-white px-3 py-1 shadow-2xs">
             <Users className="size-3.5 text-indigo-600" />
             {studentsInClass.length} Siswa
           </div>
@@ -1126,7 +1142,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
 
       {/* Semester folder tabs — switching term refreshes the grid and completeness instantly */}
       {semesters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#E7DFD3] bg-white px-4 py-2.5 sm:px-6">
           <span className="mr-1 inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <Folder className="size-3.5" /> Semester
           </span>
@@ -1160,7 +1176,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
           <LayoutGrid className="size-3.5" /> Menu Rapor
         </span>
         {([
-          { key: "grades", label: isSdSmpSma ? "Nilai & Capaian Mapel" : "Nilai Capaian & Indikator", icon: <BookOpenIcon className="size-4 shrink-0" aria-hidden="true" />, activeClass: "bg-indigo-600 text-white shadow-sm", idleClass: "border border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700" },
+          { key: "grades", label: isSdSmpSma ? "Nilai & Capaian Mapel" : "Nilai Capaian & Indikator", icon: <BookOpenIcon className="size-4 shrink-0" aria-hidden="true" />, activeClass: "bg-[#C2410C] text-white shadow-sm", idleClass: "border border-[#E7DFD3] bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700" },
           { key: "notes", label: "Catatan & Absensi", icon: <ClipboardListIcon className="size-4 shrink-0" aria-hidden="true" />, activeClass: "bg-violet-600 text-white shadow-sm", idleClass: "border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100" },
           ...(!isSdSmpSma
             ? [
@@ -1168,7 +1184,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                 { key: "evidence" as const, label: "Foto Bukti Kegiatan", icon: <CameraIcon className="size-4 shrink-0" aria-hidden="true" />, activeClass: "bg-sky-600 text-white shadow-sm", idleClass: "border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100" },
               ]
             : []),
-          { key: "narratives", label: isSdSmpSma ? "Deskripsi Capaian" : "Narasi Perkembangan", icon: <SparklesIcon className="size-4 shrink-0" aria-hidden="true" />, activeClass: "bg-emerald-600 text-white shadow-sm", idleClass: "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" },
+          { key: "narratives", label: isSdSmpSma ? "Deskripsi Capaian" : "Narasi Perkembangan", icon: <SparklesIcon className="size-4 shrink-0" aria-hidden="true" />, activeClass: "bg-[#C2410C] text-white shadow-sm", idleClass: "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-[#FFEDD5]" },
         ] as const).map((item) => {
           const isActive = activeView === item.key;
           return (
@@ -1190,7 +1206,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
 
       {/* Mobile Subject Switcher Bar — replaces hidden sidebar below lg */}
       {activeView === "grades" && groups.length > 0 && (
-        <div className="lg:hidden space-y-2 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <div className="lg:hidden space-y-2 border-b border-[#E7DFD3] bg-white px-4 py-3 sm:px-6">
           {groups.length > 1 && (
             <select
               aria-label="Pilih Kelompok Penilaian"
@@ -1216,8 +1232,8 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                     onClick={() => setActiveSubject(s.book_id)}
                     className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-bold transition duration-150 ${
                       isActive
-                        ? "bg-indigo-600 text-white shadow-sm"
-                        : "border border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
+                        ? "bg-[#C2410C] text-white shadow-sm"
+                        : "border border-[#E7DFD3] bg-white text-slate-700 hover:border-indigo-200 hover:bg-indigo-50"
                     }`}
                   >
                     <BookOpen className="size-3.5 shrink-0" />
@@ -1251,7 +1267,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                       );
                     return (
                       <div key={getEntityId(g)}>
-                        <button onClick={() => { setActiveGroup(getEntityId(g)); setActiveView("grades"); }} className={`mb-1.5 flex min-h-[38px] w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider transition duration-150 ${activeView === "grades" && activeGroup === getEntityId(g) ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"}`}>
+                        <button onClick={() => { setActiveGroup(getEntityId(g)); setActiveView("grades"); }} className={`mb-1.5 flex min-h-[38px] w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-wider transition duration-150 ${activeView === "grades" && activeGroup === getEntityId(g) ? "bg-[#C2410C] text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"}`}>
                           {g.name}
                         </button>
                         {activeView === "grades" && activeGroup === getEntityId(g) && (
@@ -1382,7 +1398,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                     <h2 className="text-base sm:text-lg font-bold text-slate-900">Formulir Penilaian Belum Dibuat</h2>
                     <p className="mt-0.5 text-sm text-slate-600">Buat draf baris penilaian untuk seluruh siswa aktif di kelas ini.</p>
                   </div>
-                  <button onClick={() => { if (!isReadOnly) generateMutation.mutate(); }} disabled={generateMutation.isPending || isReadOnly} className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-xs transition duration-150 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+                  <button onClick={() => { if (!isReadOnly) generateMutation.mutate(); }} disabled={generateMutation.isPending || isReadOnly} className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-bold text-white shadow-xs transition duration-150 hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-50">
                     {generateMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
                     {generateMutation.isPending ? "Memproses..." : "Generate Penilaian"}
                   </button>
@@ -1562,7 +1578,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                                               onFocusCell: focusGradeCell,
                                             })}
                                             disabled={hasSub || isReadOnly}
-                                            className={`min-h-11 w-full rounded-xl border px-3 py-1.5 text-center text-sm font-bold transition duration-150 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:bg-slate-100 disabled:text-slate-500 ${getKurmerBadgeStyle(parentScore)}`}
+                                            className={`min-h-11 w-full rounded-xl border px-3 py-1.5 text-center text-sm font-bold transition duration-150 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2410C]/30 disabled:bg-slate-100 disabled:text-slate-500 ${getKurmerBadgeStyle(parentScore)}`}
                                           >
                                           <option value="">- Pilih Capaian -</option>
                                           {parsedOptions.map((opt, optIdx) => <option key={optIdx} value={opt}>{opt}</option>)}
@@ -1588,7 +1604,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                                           onBlur={(e) => {
                                             if (!hasSub) handleScoreChange(studentId, getEntityId(row.enrollment), activeSubject!, e.target.value);
                                           }}
-                                          className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-right text-sm font-bold tabular-nums text-slate-900 transition duration-150 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:bg-slate-100 disabled:text-slate-500"
+                                          className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-right text-sm font-bold tabular-nums text-slate-900 transition duration-150 focus:border-[#C2410C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2410C]/30 disabled:bg-slate-100 disabled:text-slate-500"
                                         />
                                       )}
                                       <AutosaveStatus status={parentStatus} onRetry={() => gradeAutosave.retry(parentKey)} onReload={() => window.location.reload()} />
@@ -1628,7 +1644,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                                                             onCommit: (value) => handleScoreChange(studentId, getEntityId(row.enrollment), sub.id, value),
                                                             onFocusCell: focusGradeCell,
                                                           })}
-                                                          className={`min-h-11 w-full rounded-xl border px-3 py-1.5 text-center text-sm font-bold transition duration-150 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 ${getKurmerBadgeStyle(sg?.final_score)}`}
+                                                          className={`min-h-11 w-full rounded-xl border px-3 py-1.5 text-center text-sm font-bold transition duration-150 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C2410C]/30 ${getKurmerBadgeStyle(sg?.final_score)}`}
                                                         >
                                                           <option value="">- Pilih Capaian -</option>
                                                           {parsedOptions.map((opt, optIdx) => <option key={optIdx} value={opt}>{opt}</option>)}
@@ -1650,7 +1666,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                                                           })}
                                                           onBlur={(e) => handleScoreChange(studentId, getEntityId(row.enrollment!), sub.id, e.target.value)}
                                                           disabled={isReadOnly}
-                                                          className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-right text-sm font-bold tabular-nums text-slate-900 transition duration-150 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:bg-slate-100 disabled:text-slate-500"
+                                                          className="min-h-11 w-full rounded-xl border border-[#E7DFD3] bg-white px-3 py-1.5 text-right text-sm font-bold tabular-nums text-slate-900 transition duration-150 focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/30 disabled:bg-slate-100 disabled:text-slate-500"
                                                         />
                                                       )}
                                                       <AutosaveStatus status={subStatus} onRetry={() => gradeAutosave.retry(subKey)} onReload={() => window.location.reload()} />
@@ -1684,7 +1700,7 @@ function GradeWorkspace({ cls, semesterId, semesterNo, academicYear, isYearActiv
                 }`}
               >
                 <div className={`flex size-5 items-center justify-center rounded-full ${isReadOnly ? "bg-amber-200" : autosaveSummary.errors > 0 ? "bg-rose-200" : autosaveSummary.saving > 0 ? "bg-indigo-200" : "bg-emerald-200"}`}>
-                  {isReadOnly ? <Lock className="size-3.5 text-amber-800" /> : autosaveSummary.saving > 0 ? <Loader2 className="size-3.5 animate-spin text-indigo-800" /> : <Check className={`size-3.5 ${autosaveSummary.errors > 0 ? "text-rose-800" : "text-emerald-800"}`} />}
+                  {isReadOnly ? <Lock className="size-3.5 text-amber-800" /> : autosaveSummary.saving > 0 ? <Loader2 className="size-3.5 animate-spin text-indigo-800" /> : <Check className={`size-3.5 ${autosaveSummary.errors > 0 ? "text-rose-800" : "text-[#9A3412]"}`} />}
                 </div>
                 {isReadOnly
                   ? "Mode baca saja — nilai arsip tidak dapat diubah atau disimpan."
@@ -1857,7 +1873,7 @@ const healthRatingFields: { key: keyof HealthItem; label: string }[] = [
 const healthRatingColumns = [
   { value: 1, label: "KURANG", idle: "bg-white text-slate-300 ring-slate-200 hover:bg-rose-50 hover:text-rose-600", selected: "bg-rose-50 text-rose-700 ring-rose-300" },
   { value: 2, label: "CUKUP", idle: "bg-white text-slate-300 ring-slate-200 hover:bg-amber-50 hover:text-amber-600", selected: "bg-amber-50 text-amber-700 ring-amber-300" },
-  { value: 3, label: "BAIK", idle: "bg-white text-slate-300 ring-slate-200 hover:bg-emerald-50 hover:text-emerald-600", selected: "bg-emerald-50 text-emerald-700 ring-emerald-300" },
+  { value: 3, label: "BAIK", idle: "bg-white text-slate-300 ring-slate-200 hover:bg-[#FFF3EB] hover:text-emerald-600", selected: "bg-emerald-50 text-emerald-700 ring-emerald-300" },
 ] as const;
 
 const healthMeasurementFields: { key: "weight_kg" | "height_cm" | "head_circumference_cm"; label: string; unit: string }[] = [
@@ -2001,7 +2017,7 @@ function HealthRow({ idx, studentId, highlighted, expanded, onToggle, isReadOnly
         type="button"
         onClick={(event) => { event.stopPropagation(); setAllGood(); }}
         disabled={isReadOnly || saving}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition duration-150 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition duration-150 hover:bg-[#FFEDD5] disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Check className="size-3.5" strokeWidth={3} /> Set Semua Baik
       </button>
@@ -2221,7 +2237,7 @@ function EvidenceView({ isReadOnly, studentsInClass, elements, evidences, isLoad
       {isLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Memuat foto bukti perkembangan">
           {Array.from({ length: Math.min(Math.max(studentsInClass.length, 3), 5) }).map((_, idx) => (
-            <div key={idx} className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs ring-1 ring-slate-100">
+            <div key={idx} className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white p-4 shadow-2xs ring-1 ring-slate-100">
               <div className="flex items-center gap-3">
                 <div className="size-8 animate-pulse rounded-lg bg-slate-200" />
                 <div className="flex-1 space-y-2">
@@ -2588,7 +2604,7 @@ function NarrativeSection({
                   type="button"
                   disabled={generating || isReadOnly}
                   onClick={(event) => { event.stopPropagation(); setShowAIOptions((prev) => ({ ...prev, [studentId]: !prev[studentId] })); }}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition duration-150 hover:bg-indigo-700 disabled:opacity-50"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition duration-150 hover:bg-[#9A3412] disabled:opacity-50"
                 >
                   <Bot className="size-3.5" /> AI Co-Pilot
                 </button>
@@ -2607,7 +2623,7 @@ function NarrativeSection({
                   onChange={(e) => setAnecdotes((prev) => ({ ...prev, [studentId]: e.target.value }))}
                   disabled={isReadOnly}
                   placeholder="Contoh: Ananda sangat senang saat bermain air dan sabun, terbiasa berbagi mainan puzzle dengan temannya..."
-                  className="w-full rounded-xl border border-indigo-200 bg-white p-3 text-sm leading-relaxed text-slate-900 placeholder-slate-400 outline-none focus:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-500"
+                  className="w-full rounded-xl border border-indigo-200 bg-white p-3 text-sm leading-relaxed text-slate-900 placeholder-slate-400 outline-none focus:border-[#C2410C] disabled:bg-slate-100 disabled:text-slate-500"
                   rows={3}
                 />
                 <div className="mt-2.5 flex justify-end">
@@ -2647,7 +2663,7 @@ function NarrativeSection({
                   const autoPreviewText = narrative?.generated_text?.trim() || card.defaultText.trim();
 
                   return (
-                    <div key={draftKey} className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+                    <div key={draftKey} className="rounded-xl border border-[#E7DFD3] bg-white p-3.5 sm:p-4">
                       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-slate-700">
                         <span>{card.title}</span>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -2680,7 +2696,7 @@ function NarrativeSection({
                         onChange={(e) => setDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))}
                         disabled={isReadOnly}
                         placeholder="Tulis narasi perkembangan elemen ini secara langsung, atau klik Narasi Standar..."
-                        className="min-h-28 w-full rounded-xl border border-slate-300 p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 outline-none transition duration-150 focus:border-emerald-600 disabled:bg-slate-100 disabled:text-slate-500"
+                        className="min-h-28 w-full rounded-xl border border-slate-300 p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 outline-none transition duration-150 focus:border-[#C2410C] disabled:bg-slate-100 disabled:text-slate-500"
                       />
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button
@@ -2689,7 +2705,7 @@ function NarrativeSection({
                             void handleSaveCard(draftKey, row, card.bookId, narrative, currentValue);
                           }}
                           disabled={isReadOnly || isCardSaving}
-                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 transition duration-150 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 transition duration-150 hover:bg-[#FFEDD5] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {isCardSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
                           Simpan Narasi
@@ -2924,7 +2940,7 @@ function NotesAttendanceCard({
                   type="button"
                   onClick={() => { void handleConfirm(); }}
                   disabled={isSaving}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 transition duration-150 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 transition duration-150 hover:bg-[#FFEDD5] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Check className="size-3.5" /> Konfirmasi
                 </button>

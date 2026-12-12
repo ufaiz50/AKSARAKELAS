@@ -25,11 +25,13 @@ type Claims struct {
 	SchoolID *string `json:"school_id,omitempty"`
 	// ImpersonatedBy holds the username of the admin who obtained this token via impersonation.
 	ImpersonatedBy string `json:"impersonated_by,omitempty"`
-	// Student session token claims (Fase 2.1, optional — omitted for standard password logins).
-	StudentID      string `json:"student_id,omitempty"`
-	SessionID      string `json:"session_id,omitempty"`
-	StudentTokenID string `json:"st_id,omitempty"`
-	TokenScope     string `json:"token_scope,omitempty"`
+	// Student session token claims (Fase 2.1+, optional — omitted for standard password logins).
+	StudentID        string `json:"student_id,omitempty"`
+	SessionID        string `json:"session_id,omitempty"`
+	StudentTokenID   string `json:"st_id,omitempty"`
+	TokenScope       string `json:"token_scope,omitempty"`
+	TargetEntityType string `json:"target_entity_type,omitempty"`
+	TargetEntityID   string `json:"target_entity_id,omitempty"`
 	jwt.StandardClaims
 }
 
@@ -165,7 +167,8 @@ func GenerateAccessTokenWithUserID(userID string, username string, role string, 
 
 // GenerateStudentSessionToken issues a short-lived siswa JWT bound strictly to a
 // single student_id and student_access_session (no refresh token).
-func GenerateStudentSessionToken(studentID, sessionID, studentTokenID, tokenScope string, schoolID *string, expiresAt time.Time) (string, error) {
+// Optional target args carry (targetEntityType, targetEntityID) for strict scope isolation (e.g. cbt_exam).
+func GenerateStudentSessionToken(studentID, sessionID, studentTokenID, tokenScope string, schoolID *string, expiresAt time.Time, target ...string) (string, error) {
 	key, err := SigningKey()
 	if err != nil {
 		return "", err
@@ -173,15 +176,25 @@ func GenerateStudentSessionToken(studentID, sessionID, studentTokenID, tokenScop
 	if strings.TrimSpace(tokenScope) == "" {
 		tokenScope = "lms_class"
 	}
+	targetType := ""
+	targetID := ""
+	if len(target) >= 1 {
+		targetType = strings.TrimSpace(target[0])
+	}
+	if len(target) >= 2 {
+		targetID = strings.TrimSpace(target[1])
+	}
 	username := "student:" + strings.TrimSpace(studentID)
 	claims := &Claims{
-		Username:       username,
-		Role:           RoleSiswa,
-		SchoolID:       schoolID,
-		StudentID:      strings.TrimSpace(studentID),
-		SessionID:      strings.TrimSpace(sessionID),
-		StudentTokenID: strings.TrimSpace(studentTokenID),
-		TokenScope:     strings.TrimSpace(tokenScope),
+		Username:         username,
+		Role:             RoleSiswa,
+		SchoolID:         schoolID,
+		StudentID:        strings.TrimSpace(studentID),
+		SessionID:        strings.TrimSpace(sessionID),
+		StudentTokenID:   strings.TrimSpace(studentTokenID),
+		TokenScope:       strings.TrimSpace(tokenScope),
+		TargetEntityType: targetType,
+		TargetEntityID:   targetID,
 		StandardClaims: jwt.StandardClaims{
 			ExpiresAt: expiresAt.UTC().Unix(),
 			Issuer:    username,

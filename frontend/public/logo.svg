@@ -1,105 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <!-- Background Gradient -->
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#10B981" />
-      <stop offset="50%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
+    <clipPath id="squircleClip">
+      <rect width="512" height="512" rx="112" ry="112" />
+    </clipPath>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D94E18" />
+      <stop offset="48%" stop-color="#B83B0B" />
+      <stop offset="100%" stop-color="#6E2209" />
     </linearGradient>
-
-    <!-- Book Gradient -->
-    <linearGradient id="bookGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#F1F5F9" />
+    <radialGradient id="topGlow" cx="404" cy="102" r="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#EA580C" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#431407" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bottomDepth" cx="84" cy="448" r="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#29120A" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#29120A" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="nibIvory" x1="256" y1="106" x2="256" y2="342" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#F4EAE0" />
     </linearGradient>
-
-    <!-- Gold Star Gradient -->
-    <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FDE047" />
-      <stop offset="100%" stop-color="#EAB308" />
+    <linearGradient id="goldAccent" x1="256" y1="242" x2="256" y2="314" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7" />
+      <stop offset="42%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
     </linearGradient>
-
-    <!-- Sprout Gradient -->
-    <linearGradient id="sproutGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-      <stop offset="0%" stop-color="#34D399" />
-      <stop offset="100%" stop-color="#A7F3D0" />
+    <linearGradient id="bookLeft" x1="122" y1="336" x2="248" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE6CC" />
+      <stop offset="100%" stop-color="#F4C295" />
     </linearGradient>
-
-    <!-- Drop Shadows -->
-    <filter id="shadow" x="-10%" y="-10%" width="125%" height="125%">
-      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#064E3B" flood-opacity="0.35" />
-    </filter>
-    <filter id="softShadow" x="-10%" y="-10%" width="125%" height="125%">
-      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.15" />
-    </filter>
-    <filter id="starGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#CA8A04" flood-opacity="0.4" />
-    </filter>
+    <linearGradient id="bookRight" x1="390" y1="336" x2="264" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF3E4" />
+      <stop offset="100%" stop-color="#F7CFA8" />
+    </linearGradient>
   </defs>
 
-  <!-- App Icon Background Squircle -->
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgGrad)" filter="url(#shadow)" />
-  
-  <!-- Subtle Inner Border / Glass Accent -->
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="none" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="4" />
-
-  <!-- Confetti / Playful Sparks (Child-friendly) -->
-  <circle cx="110" cy="140" r="14" fill="#38BDF8" opacity="0.85" />
-  <circle cx="400" cy="150" r="12" fill="#F472B6" opacity="0.85" />
-  <circle cx="120" cy="360" r="10" fill="#FBBF24" opacity="0.75" />
-  <circle cx="395" cy="340" r="14" fill="#60A5FA" opacity="0.85" />
-  <path d="M 370 100 Q 380 90 390 100 Q 380 110 370 100 Z" fill="#FDE047" />
-
-  <!-- Open Book Base (Representation of Rapor / Portofolio) -->
-  <g filter="url(#softShadow)">
-    <!-- Book Spine & Binding Backing -->
-    <path d="M 256 385 C 230 370 160 365 95 385 L 95 240 C 160 220 230 225 256 245 C 282 225 352 220 417 240 L 417 385 C 352 365 282 370 256 385 Z" fill="#E2E8F0" />
-    
-    <!-- Left Page -->
-    <path d="M 256 380 C 228 362 165 358 102 378 L 102 245 C 165 225 228 230 256 248 Z" fill="url(#bookGrad)" />
-    <!-- Left Page Lines -->
-    <line x1="135" y1="275" x2="225" y2="283" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
-    <line x1="135" y1="305" x2="225" y2="313" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
-    <line x1="135" y1="335" x2="200" y2="341" stroke="#38BDF8" stroke-width="6" stroke-linecap="round" />
-
-    <!-- Right Page -->
-    <path d="M 256 380 C 284 362 347 358 410 378 L 410 245 C 347 225 284 230 256 248 Z" fill="#FFFFFF" />
-    <!-- Right Page Lines -->
-    <line x1="287" y1="283" x2="377" y2="275" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
-    <line x1="287" y1="313" x2="377" y2="305" stroke="#CBD5E1" stroke-width="6" stroke-linecap="round" />
-    <line x1="312" y1="341" x2="377" y2="335" stroke="#34D399" stroke-width="6" stroke-linecap="round" />
-  </g>
-
-  <!-- Sprout Stem & Leaves (Tunas Tumbuh Fase Pondasi) -->
-  <g filter="url(#softShadow)">
-    <!-- Central Stalk -->
-    <path d="M 256 265 Q 256 195 256 175" stroke="#10B981" stroke-width="12" stroke-linecap="round" fill="none" />
-    
-    <!-- Left Leaf -->
-    <path d="M 254 225 C 220 220 195 190 205 160 C 235 160 252 195 254 225 Z" fill="#10B981" />
-    <path d="M 254 225 C 225 220 205 195 212 170 C 235 170 248 198 254 225 Z" fill="#34D399" opacity="0.6" />
-
-    <!-- Right Leaf -->
-    <path d="M 258 205 C 290 195 315 165 305 135 C 275 140 260 175 258 205 Z" fill="#10B981" />
-    <path d="M 258 205 C 285 198 305 172 298 148 C 275 152 263 180 258 205 Z" fill="#34D399" opacity="0.6" />
-  </g>
-
-  <!-- Radiant Golden Star (Apresiasi & Prestasi Anak Usia Dini) -->
-  <g filter="url(#starGlow)">
-    <polygon points="256,92 268,126 304,126 275,148 286,182 256,160 226,182 237,148 208,126 244,126" fill="url(#starGrad)" stroke="#F59E0B" stroke-width="3" stroke-linejoin="round" />
-  </g>
-
-  <!-- Smile on Star (Cheerful Kindergarten Touch) -->
-  <path d="M 250 148 Q 256 154 262 148" stroke="#B45309" stroke-width="3" stroke-linecap="round" fill="none" />
-  <circle cx="249" cy="141" r="2" fill="#B45309" />
-  <circle cx="263" cy="141" r="2" fill="#B45309" />
-
-  <!-- Graduation Cap (Mini Aksen Toga Ceria) -->
-  <g transform="translate(256, 88) scale(0.65) translate(-256, -88)">
-    <polygon points="256,60 300,75 256,90 212,75" fill="#1E293B" />
-    <path d="M 230 83 L 230 102 C 230 112 282 112 282 102 L 282 83 Z" fill="#0F172A" />
-    <!-- Tassel -->
-    <path d="M 295 76 Q 310 88 312 105" stroke="#FBBF24" stroke-width="4" fill="none" stroke-linecap="round" />
-    <circle cx="312" cy="107" r="4" fill="#F59E0B" />
+  <g clip-path="url(#squircleClip)">
+    <rect width="512" height="512" fill="url(#bgGrad)" />
+    <rect width="512" height="512" fill="url(#topGlow)" />
+    <rect width="512" height="512" fill="url(#bottomDepth)" />
+    <circle cx="256" cy="256" r="204" stroke="#FAF7F2" stroke-opacity="0.075" stroke-width="1.5" />
+    <circle cx="256" cy="256" r="158" stroke="#FAF7F2" stroke-opacity="0.045" stroke-width="1" />
+    <g>
+      <path
+        d="M 250 108 L 136 314 C 133 319 136 325 141 326.5 L 185 339 C 190 340.5 195 338 197.5 333 L 250 202 Z"
+        fill="url(#nibIvory)"
+      />
+      <path
+        d="M 262 108 L 376 314 C 379 319 376 325 371 326.5 L 327 339 C 322 340.5 317 338 314.5 333 L 262 202 Z"
+        fill="url(#nibIvory)"
+        fill-opacity="0.95"
+      />
+      <path
+        d="M 256 244 L 281 279 L 256 314 L 231 279 Z"
+        fill="url(#goldAccent)"
+      />
+      <path
+        d="M 256 244 L 281 279 L 256 279 Z"
+        fill="#FFFBEB"
+        fill-opacity="0.52"
+      />
+      <path
+        d="M 122 342 C 122 337.5 126.5 334.5 131 335.8 L 244 368.5 C 247.5 369.5 250 372.8 250 376.5 L 250 396 C 250 400.2 246 403.2 242 402 L 128 369.2 C 124.5 368.2 122 365 122 361.2 Z"
+        fill="url(#bookLeft)"
+      />
+      <path
+        d="M 390 342 C 390 337.5 385.5 334.5 381 335.8 L 268 368.5 C 264.5 369.5 262 372.8 262 376.5 L 262 396 C 262 400.2 266 403.2 270 402 L 384 369.2 C 387.5 368.2 390 365 390 361.2 Z"
+        fill="url(#bookRight)"
+      />
+    </g>
   </g>
 </svg>

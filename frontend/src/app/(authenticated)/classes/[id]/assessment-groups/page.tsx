@@ -514,12 +514,12 @@ export default function AssessmentGroupsPage() {
                                                     type="button"
                                                     onClick={() => openCopyModal(g)}
                                                     disabled={copyMutation.isPending}
-                                                    className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition duration-150 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                                    className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-600 transition duration-150 hover:bg-[#FFF3EB] hover:text-[#9A3412] focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
                                                     title="Salin Kelompok ke Kelas Lain"
                                                     aria-label={`Salin kelompok ${g.name}`}
                                                 >
                                                     {copyMutation.isPending && copyingGroupId === gId ? (
-                                                        <Loader2 className="size-4 animate-spin text-emerald-600" aria-hidden="true" />
+                                                        <Loader2 className="size-4 animate-spin text-[#C2410C]" aria-hidden="true" />
                                                     ) : (
                                                         <Copy className="size-4" aria-hidden="true" />
                                                     )}

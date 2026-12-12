@@ -403,7 +403,13 @@ func (r *schoolProfileRepository) Upsert(c *gin.Context) {
 	setIfPresent("desa", "desa", input.Desa)
 	setIfPresent("kecamatan", "kecamatan", input.Kecamatan)
 	setIfPresent("kabupaten", "kabupaten", input.Kabupaten)
-	setIfPresent("logo", "logo", input.Logo)
+	if _, hasLogo := rawMap["logo"]; hasLogo {
+		if lStatus, lErr := validateSchoolLogoValue(input.Logo); lStatus != 0 {
+			c.JSON(lStatus, gin.H{"error": lErr})
+			return
+		}
+		profileUpdates["logo"] = strings.TrimSpace(input.Logo)
+	}
 	if _, exists := rawMap["report_watermark_enabled"]; exists && input.ReportWatermarkEnabled != nil {
 		profileUpdates["report_watermark_enabled"] = *input.ReportWatermarkEnabled
 	}

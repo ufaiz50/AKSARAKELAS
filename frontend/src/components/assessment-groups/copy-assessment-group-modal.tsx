@@ -397,7 +397,7 @@ function CopyAssessmentGroupForm({
         <button
           type="submit"
           disabled={isPending || classesLoading || classesError || classOptions.length === 0}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition duration-150 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-medium text-white transition duration-150 hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isPending ? (
             <>

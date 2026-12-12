@@ -7,8 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
+  Calculator,
   CalendarCheck2,
   ClipboardCheck,
+  FileCheck2,
   KeyRound,
   Loader2,
   Megaphone,
@@ -22,8 +24,17 @@ import { MaterialsTab } from "@/components/lms/materials-tab";
 import { AssignmentsTab } from "@/components/lms/assignments-tab";
 import { AttendanceTab } from "@/components/lms/attendance-tab";
 import { StudentTokensTab } from "@/components/lms/student-tokens-tab";
+import { ClassroomCbtTab } from "@/components/cbt/classroom-cbt-tab";
+import { WeightedGradebookPanel } from "@/components/gradebook/weighted-gradebook-panel";
 
-type WorkspaceTab = "stream" | "materials" | "assignments" | "attendance" | "tokens";
+type WorkspaceTab =
+  | "stream"
+  | "materials"
+  | "assignments"
+  | "cbt"
+  | "gradebook"
+  | "attendance"
+  | "tokens";
 
 export default function ClassroomWorkspacePage() {
   const params = useParams<{ taId: string }>();
@@ -50,8 +61,8 @@ export default function ClassroomWorkspacePage() {
 
   if (classroomQuery.isLoading) {
     return (
-      <div className="flex min-h-64 items-center justify-center rounded-2xl border border-slate-200 bg-white">
-        <Loader2 className="mr-2 size-5 animate-spin text-emerald-700" />
+      <div className="flex min-h-64 items-center justify-center rounded-2xl border border-[#E7DFD3] bg-white">
+        <Loader2 className="mr-2 size-5 animate-spin text-[#C2410C]" />
         <span className="text-sm font-semibold text-slate-600">Memuat ruang Kelas Virtual...</span>
       </div>
     );
@@ -87,6 +98,8 @@ export default function ClassroomWorkspacePage() {
     { id: "stream", label: "Stream", icon: Megaphone, count: announcements.length },
     { id: "materials", label: "Modul & Materi", icon: BookOpen, count: materials.length },
     { id: "assignments", label: "Tugas & Nilai", icon: ClipboardCheck },
+    { id: "cbt", label: "Kuis / CBT", icon: FileCheck2 },
+    { id: "gradebook", label: "Buku Nilai", icon: Calculator },
     { id: "attendance", label: "Presensi Sesi", icon: CalendarCheck2 },
     ...(isStaffRead ? [{ id: "tokens" as const, label: "Token Sesi", icon: KeyRound }] : []),
   ];
@@ -94,10 +107,10 @@ export default function ClassroomWorkspacePage() {
   return (
     <div className="space-y-5">
       {/* Classroom Header */}
-      <div className="no-print rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="no-print rounded-2xl border border-[#E7DFD3] bg-white p-5">
         <Link
           href="/kelas"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-emerald-700"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-[#9A3412]"
         >
           <ArrowLeft className="size-3.5" />
           Semua Kelas Virtual
@@ -153,7 +166,7 @@ export default function ClassroomWorkspacePage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                   active
-                    ? "bg-emerald-700 text-white"
+                    ? "bg-[#C2410C] text-white"
                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
@@ -202,6 +215,7 @@ export default function ClassroomWorkspacePage() {
         {activeTab === "assignments" && (
           <AssignmentsTab
             taId={taId}
+            subjectId={classroom.subject_id}
             modules={modules}
             canManage={canManage}
             isStaffRead={isStaffRead}
@@ -209,6 +223,30 @@ export default function ClassroomWorkspacePage() {
             isOrangTua={isOrangTua}
             schoolId={classroom.school_id}
             isSuperAdmin={isSuperAdmin}
+          />
+        )}
+
+        {activeTab === "cbt" && (
+          <ClassroomCbtTab
+            taId={taId}
+            subjectId={classroom.subject_id}
+            canManage={canManage}
+            isStaffRead={isStaffRead}
+            isSiswa={isSiswa}
+            schoolId={classroom.school_id}
+            isSuperAdmin={isSuperAdmin}
+          />
+        )}
+
+        {activeTab === "gradebook" && (
+          <WeightedGradebookPanel
+            key={taId}
+            taId={taId}
+            canManage={canManage}
+            isLearner={isLearner}
+            schoolId={classroom.school_id}
+            isSuperAdmin={isSuperAdmin}
+            isAdmin={isAdminLike(role)}
           />
         )}
 

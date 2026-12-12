@@ -77,6 +77,30 @@ func isValidAssignmentStatus(st string) bool {
 	}
 }
 
+func isValidAssignmentCategory(cat string) bool {
+	switch cat {
+	case models.LMSAssignmentCategoryFormatif, models.LMSAssignmentCategorySumatif:
+		return true
+	default:
+		return false
+	}
+}
+
+func validateLearningObjectiveInSchool(db database.Database, schoolID string, raw *string) (*string, int, string) {
+	loID := normalizeOptionalID(raw)
+	if loID == nil {
+		return nil, 0, ""
+	}
+	if !isValidUUID(*loID) {
+		return nil, http.StatusBadRequest, "invalid learning_objective_id"
+	}
+	var lo models.Book
+	if err := db.Where("id = ? AND school_id = ?", *loID, schoolID).First(&lo).Error(); err != nil {
+		return nil, http.StatusBadRequest, "learning_objective_id not found in school"
+	}
+	return loID, 0, ""
+}
+
 // ListAssignments handles GET /api/v1/lms/classrooms/:ta_id/assignments
 func (r *lmsAssignmentRepository) ListAssignments(c *gin.Context) {
 	ctxDB := requestDB(r.DB, c)
@@ -96,9 +120,12 @@ func (r *lmsAssignmentRepository) ListAssignments(c *gin.Context) {
 	}
 
 	var all []models.LMSAssignment
-	if err := ctxDB.Model(&models.LMSAssignment{}).
-		Where("school_id = ? AND teaching_assignment_id = ?", ta.SchoolID, ta.ID).
-		Find(&all).Error; err != nil {
+	q := ctxDB.Model(&models.LMSAssignment{}).
+		Where("school_id = ? AND teaching_assignment_id = ?", ta.SchoolID, ta.ID)
+	if cat := strings.ToLower(strings.TrimSpace(c.Query("assessment_category"))); cat != "" {
+		q = q.Where("assessment_category = ?", cat)
+	}
+	if err := q.Find(&all).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load assignments"})
 		return
 	}
@@ -106,6 +133,9 @@ func (r *lmsAssignmentRepository) ListAssignments(c *gin.Context) {
 	isLearner := actor.Role == auth.RoleSiswa || actor.Role == auth.RoleOrangTua
 	visible := make([]models.LMSAssignment, 0, len(all))
 	for _, a := range all {
+		if a.AssessmentCategory == "" {
+			a.AssessmentCategory = models.LMSAssignmentCategoryFormatif
+		}
 		if isLearner && a.Status == models.LMSAssignmentStatusDraft {
 			continue
 		}
@@ -119,14 +149,16 @@ func (r *lmsAssignmentRepository) ListAssignments(c *gin.Context) {
 }
 
 type createLMSAssignmentRequest struct {
-	ModuleID         *string         `json:"module_id"`
-	Title            string          `json:"title" binding:"required"`
-	InstructionsHTML string          `json:"instructions_html"`
-	MaxScore         *float64        `json:"max_score"`
-	DueAt            *time.Time      `json:"due_at"`
-	AllowLate        bool            `json:"allow_late"`
-	RubricJSON       json.RawMessage `json:"rubric_json"`
-	Status           string          `json:"status"`
+	ModuleID            *string         `json:"module_id"`
+	Title               string          `json:"title" binding:"required"`
+	InstructionsHTML    string          `json:"instructions_html"`
+	AssessmentCategory  string          `json:"assessment_category"`
+	LearningObjectiveID *string         `json:"learning_objective_id"`
+	MaxScore            *float64        `json:"max_score"`
+	DueAt               *time.Time      `json:"due_at"`
+	AllowLate           bool            `json:"allow_late"`
+	RubricJSON          json.RawMessage `json:"rubric_json"`
+	Status              string          `json:"status"`
 }
 
 // CreateAssignment handles POST /api/v1/lms/classrooms/:ta_id/assignments
@@ -182,6 +214,21 @@ func (r *lmsAssignmentRepository) CreateAssignment(c *gin.Context) {
 		return
 	}
 
+	category := strings.ToLower(strings.TrimSpace(req.AssessmentCategory))
+	if category == "" {
+		category = models.LMSAssignmentCategoryFormatif
+	}
+	if !isValidAssignmentCategory(category) {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid assessment_category (allowed: formatif, sumatif)"})
+		return
+	}
+
+	loID, loStatus, loErr := validateLearningObjectiveInSchool(ctxDB, ta.SchoolID, req.LearningObjectiveID)
+	if loStatus != 0 {
+		c.JSON(loStatus, gin.H{"error": loErr})
+		return
+	}
+
 	modID := normalizeOptionalID(req.ModuleID)
 	if modID != nil {
 		if !isValidUUID(*modID) {
@@ -215,6 +262,8 @@ func (r *lmsAssignmentRepository) CreateAssignment(c *gin.Context) {
 		ModuleID:             modID,
 		Title:                title,
 		InstructionsHTML:     cleanInstructions,
+		AssessmentCategory:   category,
+		LearningObjectiveID:  loID,
 		MaxScore:             maxScore,
 		DueAt:                req.DueAt,
 		AllowLate:            req.AllowLate,
@@ -337,14 +386,16 @@ func (r *lmsAssignmentRepository) GetAssignment(c *gin.Context) {
 }
 
 type updateLMSAssignmentRequest struct {
-	ModuleID         *string         `json:"module_id"`
-	Title            *string         `json:"title"`
-	InstructionsHTML *string         `json:"instructions_html"`
-	MaxScore         *float64        `json:"max_score"`
-	DueAt            *time.Time      `json:"due_at"`
-	AllowLate        *bool           `json:"allow_late"`
-	RubricJSON       json.RawMessage `json:"rubric_json"`
-	Status           *string         `json:"status"`
+	ModuleID            *string         `json:"module_id"`
+	Title               *string         `json:"title"`
+	InstructionsHTML    *string         `json:"instructions_html"`
+	AssessmentCategory  *string         `json:"assessment_category"`
+	LearningObjectiveID *string         `json:"learning_objective_id"`
+	MaxScore            *float64        `json:"max_score"`
+	DueAt               *time.Time      `json:"due_at"`
+	AllowLate           *bool           `json:"allow_late"`
+	RubricJSON          json.RawMessage `json:"rubric_json"`
+	Status              *string         `json:"status"`
 }
 
 // UpdateAssignment handles PUT /api/v1/lms/assignments/:id
@@ -419,6 +470,24 @@ func (r *lmsAssignmentRepository) UpdateAssignment(c *gin.Context) {
 		}
 		updates["status"] = st
 		asgn.Status = st
+	}
+	if req.AssessmentCategory != nil {
+		cat := strings.ToLower(strings.TrimSpace(*req.AssessmentCategory))
+		if !isValidAssignmentCategory(cat) {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid assessment_category (allowed: formatif, sumatif)"})
+			return
+		}
+		updates["assessment_category"] = cat
+		asgn.AssessmentCategory = cat
+	}
+	if req.LearningObjectiveID != nil {
+		loID, loStatus, loErr := validateLearningObjectiveInSchool(ctxDB, asgn.SchoolID, req.LearningObjectiveID)
+		if loStatus != 0 {
+			c.JSON(loStatus, gin.H{"error": loErr})
+			return
+		}
+		updates["learning_objective_id"] = loID
+		asgn.LearningObjectiveID = loID
 	}
 	if req.ModuleID != nil {
 		mid := normalizeOptionalID(req.ModuleID)

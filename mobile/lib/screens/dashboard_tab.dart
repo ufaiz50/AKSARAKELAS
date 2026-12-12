@@ -983,7 +983,7 @@ class _DashboardTabState extends State<DashboardTab> {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 12, vertical: 6),
                                     decoration: BoxDecoration(
-                                        color: const Color(0xFFECFDF5),
+                                        color: AppColors.terracottaSoft,
                                         borderRadius:
                                             BorderRadius.circular(20)),
                                     child: const Text('Buka Penilaian →',

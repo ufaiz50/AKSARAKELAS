@@ -565,7 +565,7 @@ export default function SchoolsPage() {
           <button
             type="button"
             onClick={() => setOpenPlansModal(true)}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-800 transition duration-150 hover:bg-emerald-100"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-800 transition duration-150 hover:bg-[#FFEDD5]"
           >
             <Layers className="size-4" /> Kelola Paket & Harga
           </button>
@@ -684,7 +684,7 @@ export default function SchoolsPage() {
                     <button
                       type="button"
                       onClick={() => openRenewModal(s)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition duration-150 hover:bg-emerald-100"
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition duration-150 hover:bg-[#FFEDD5]"
                     >
                       <CalendarPlus className="size-3" /> +1 Tahun
                     </button>
@@ -791,7 +791,7 @@ export default function SchoolsPage() {
                   <span>Kepala Sekolah</span>
                 </span>
                 {form.principal_user_id ? (
-                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-[#FDBA74]">
                     Tertaut ke akun guru
                   </span>
                 ) : resolvedFormPrincipalName ? (
@@ -1027,8 +1027,8 @@ export default function SchoolsPage() {
                     report_watermark_enabled: !p.report_watermark_enabled,
                   }))
                 }
-                className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${
-                  form.report_watermark_enabled ? "bg-emerald-600" : "bg-slate-300"
+                className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#C2410C] focus:ring-offset-2 ${
+                  form.report_watermark_enabled ? "bg-[#C2410C]" : "bg-slate-300"
                 }`}
               >
                 <span className="sr-only">Tampilkan Watermark Logo di Sampul, Biodata &amp; Isi Rapor</span>
@@ -1105,7 +1105,7 @@ export default function SchoolsPage() {
                 <span
                   className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     detailSchool.principal_user_id
-                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-[#FDBA74]"
                       : "bg-slate-200/70 text-slate-600"
                   }`}
                 >
@@ -1211,7 +1211,7 @@ export default function SchoolsPage() {
                 <Field label="Paket Langganan" required icon={CreditCard}>
                   <select
                     required
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                     value={renewForm.plan_id}
                     onChange={(e) => {
                       const nextPlanId = e.target.value;
@@ -1245,7 +1245,7 @@ export default function SchoolsPage() {
                     max={10}
                     step={1}
                     required
-                    className="rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    className="rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                     value={renewForm.years}
                     onChange={(e) => {
                       const nextYearsRaw = e.target.value;
@@ -1268,7 +1268,7 @@ export default function SchoolsPage() {
                       type="number"
                       min={1}
                       step={10000}
-                      className="rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                      className="rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                       placeholder={computedDefaultAmount > 0 ? String(computedDefaultAmount) : "Masukkan nominal"}
                       value={renewForm.amount}
                       onChange={(e) => {
@@ -1310,7 +1310,7 @@ export default function SchoolsPage() {
 
                 <Field label="Metode Pembayaran" icon={ShieldCheck}>
                   <select
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                     value={renewForm.payment_method}
                     onChange={(e) => setRenewForm((p) => ({ ...p, payment_method: e.target.value }))}
                   >
@@ -1325,7 +1325,7 @@ export default function SchoolsPage() {
 
                 <Field label="Catatan" icon={BookText}>
                   <input
-                    className="rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+                    className="rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#FED7AA]"
                     placeholder="Contoh: Diskon yayasan / perpanjangan tahunan"
                     value={renewForm.notes}
                     onChange={(e) => setRenewForm((p) => ({ ...p, notes: e.target.value }))}
@@ -1338,7 +1338,7 @@ export default function SchoolsPage() {
                   type="checkbox"
                   checked={renewForm.mark_paid}
                   onChange={(e) => setRenewForm((p) => ({ ...p, mark_paid: e.target.checked }))}
-                  className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-emerald-600 focus:ring-[#C2410C]"
                 />
                 <div className="space-y-0.5">
                   <div className="font-semibold text-slate-800">Tandai langsung lunas (Paid)</div>
@@ -1364,7 +1364,7 @@ export default function SchoolsPage() {
                 <button
                   type="submit"
                   disabled={renewMutation.isPending || activePlans.length === 0}
-                  className="min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition duration-150 hover:bg-emerald-700 disabled:opacity-60"
+                  className="min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white transition duration-150 hover:bg-[#9A3412] disabled:opacity-60"
                 >
                   <CalendarPlus className="size-4" />
                   {renewMutation.isPending ? "Memproses..." : `Konfirmasi +${parsedYears} Tahun`}

@@ -134,7 +134,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               child: Stack(children: [
                 CircleAvatar(
                   radius: 46,
-                  backgroundColor: const Color(0xFFD1FAE5),
+                  backgroundColor: AppColors.terracottaContainer,
                   backgroundImage: _avatarBase64.isNotEmpty
                       ? MemoryImage(base64Decode(_avatarBase64.split(',').last))
                       : null,

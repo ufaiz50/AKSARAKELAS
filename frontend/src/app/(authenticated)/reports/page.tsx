@@ -8,14 +8,20 @@ import type { EntityId, ListResponse } from "@/types/api";
 import { getEntityId } from "@/types/api";
 import { FilterableSelect } from "@/components/ui/filterable-select";
 import { Modal } from "@/components/ui/modal";
-import { FormField, getErrorMessage } from "@/components/ui/form-field";
+import { getErrorMessage } from "@/components/ui/form-field";
 import { useToast } from "@/components/ui/toast-provider";
-import { AlertTriangle, FileTextIcon, CheckCircleIcon, PrinterIcon, Loader2Icon, FileText, ChevronDown, ChevronRight, Folder, FolderOpen, RefreshCw, UploadCloud, Trash2, Settings2 } from "lucide-react";
+import { AlertTriangle, Award, ClipboardCheck, Eye, FileTextIcon, CheckCircleIcon, GraduationCap, LockOpen, PrinterIcon, Loader2Icon, FileText, ChevronDown, ChevronRight, Folder, FolderOpen, RefreshCw, Sparkles, UploadCloud, Trash2, Settings2 } from "lucide-react";
 import { auth, isAdminLike, isStudentOrParent, normalizeRole, type CanonicalRole } from "@/lib/auth";
 import type { ClassItem } from "@/types/class";
 import type { Teacher } from "@/types/teacher";
 import type { School } from "@/types/school";
 import { useSchool } from "@/context/school-context";
+import type { ReportPaperSize } from "@/types/eraport_v2";
+import { P5Workspace, type WorkspaceStudentItem } from "@/components/reports/p5-workspace";
+import { ExtracurricularsWorkspace } from "@/components/reports/extracurriculars-workspace";
+import { PromotionsWorkspace } from "@/components/reports/promotions-workspace";
+import { KurmerChecklistModal, UnlockReportModal } from "@/components/reports/kurmer-checklist-modal";
+import { KurmerSnapshotViewer } from "@/components/reports/kurmer-snapshot-viewer";
 
 type AcademicYearItem = { id?: EntityId; year: string; is_active?: boolean };
 type SemesterItem = { id?: EntityId; academic_year_id: EntityId; name: string; order_no: number; is_active?: boolean };
@@ -186,8 +192,8 @@ async function openPdfBlob(data: Blob, filename = "Rapor_Siswa.pdf"): Promise<vo
     html, body { width: 100%; height: 100%; overflow: hidden; background: #1e293b; font-family: system-ui, -apple-system, sans-serif; }
     .bar { height: 44px; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid #334155; }
     .title { font-size: 13px; font-weight: 600; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .btn { display: inline-flex; align-items: center; gap: 6px; background: #059669; color: #fff; text-decoration: none; font-size: 12.5px; font-weight: 700; padding: 6px 14px; border-radius: 8px; transition: background 0.15s; }
-    .btn:hover { background: #047857; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; background: #C2410C; color: #fff; text-decoration: none; font-size: 12.5px; font-weight: 700; padding: 6px 14px; border-radius: 8px; transition: background 0.15s; }
+    .btn:hover { background: #9A3412; }
     embed { width: 100%; height: calc(100% - 44px); border: none; display: block; }
   </style>
 </head>
@@ -396,7 +402,7 @@ function CategoryPrintSplitButton({
               role="menu"
               aria-label="Cetak rapor per kategori"
               style={menuStyle}
-              className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-slate-100"
+              className="overflow-hidden rounded-xl border border-[#E7DFD3] bg-white shadow-xl ring-1 ring-slate-100"
             >
               <div className="border-b border-slate-100 bg-slate-50/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Cetak per Kategori
@@ -428,23 +434,40 @@ function CategoryPrintSplitButton({
   );
 }
 
+type ReportsTabKey = "raport" | "p5" | "ekskul" | "promotions" | "sampul";
+
 export default function ReportsPage() {
-  const { selectedSchoolId } = useSchool();
+  const { selectedSchoolId, isSdSmpSma, schoolJenjang } = useSchool();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const claims = auth.getClaims();
   const role = normalizeRole(claims?.role);
   const currentUsername = claims?.username;
+  const currentUserId = claims?.user_id;
   const isPortalUser = isStudentOrParent(role);
   const canManageCoverTemplate = isAdminLike(role);
-  const canFetchReportCategories = isAdminLike(role);
+  const canFetchReportCategories = isAdminLike(role) && !isSdSmpSma;
   const canFetchTeachers = Boolean(role) && !isPortalUser;
-  const canFinalizeClass = isAdminLike(role);
+  const canUnlockReports = role === "super_admin" || role === "admin";
+  const canFinalizeLegacyClass = isAdminLike(role);
 
   const [academicYearID, setAcademicYearID] = useState<EntityId | "">("");
   const [semesterID, setSemesterID] = useState<EntityId | "">("");
-  const [activeTab, setActiveTab] = useState<"raport" | "sampul">("raport");
+  const [activeTab, setActiveTab] = useState<ReportsTabKey>("raport");
+  const [paperSize, setPaperSize] = useState<ReportPaperSize>("a4");
+  const [selectedWorkspaceClassId, setSelectedWorkspaceClassId] = useState<string>("");
   const [expandedClasses, setExpandedClasses] = useState<Set<EntityId>>(new Set());
+
+  // Kurikulum Merdeka modals (Checklist/Finalisasi & Native Snapshot v2 Viewer)
+  const [checklistModalClass, setChecklistModalClass] = useState<{
+    classId: EntityId;
+    className: string;
+    canFinalize: boolean;
+  } | null>(null);
+  const [snapshotPreviewTarget, setSnapshotPreviewTarget] = useState<{
+    studentId: EntityId;
+    studentName: string;
+  } | null>(null);
 
   // State master watermark sampul (dipakai oleh modal di tab "Sampul & Biodata").
   const [coverTemplateOpen, setCoverTemplateOpen] = useState(false);
@@ -455,6 +478,9 @@ export default function ReportsPage() {
   const [deleteWmTarget, setDeleteWmTarget] = useState<ReportWatermarkItem | null>(null);
   const wmFileInputRef = useRef<HTMLInputElement>(null);
 
+  const isKurmerWorkspaceTab =
+    isSdSmpSma && !isPortalUser && (activeTab === "p5" || activeTab === "ekskul" || activeTab === "promotions");
+
   const toggleClass = (classId: EntityId) => {
     setExpandedClasses((prev) => {
       const next = new Set(prev);
@@ -464,7 +490,7 @@ export default function ReportsPage() {
     });
   };
 
-  // Master kategori rapor sekolah — khusus admin/super_admin (backend RequireRoles).
+  // Master kategori rapor sekolah — khusus admin/super_admin PAUD legacy (backend RequireRoles).
   const reportCategoriesQ = useQuery({
     queryKey: ["report-categories-lookup", selectedSchoolId, role ?? "", currentUsername ?? ""],
     enabled: canFetchReportCategories,
@@ -535,23 +561,54 @@ export default function ReportsPage() {
 
   const classesQuery = useQuery({
     queryKey: ["classes-lookup", selectedSchoolId, role ?? "", currentUsername ?? ""],
-    enabled: activeTab === "sampul" || (coverTemplateOpen && canManageCoverTemplate),
+    enabled:
+      activeTab === "sampul" ||
+      (coverTemplateOpen && canManageCoverTemplate) ||
+      (isSdSmpSma && !isPortalUser),
     queryFn: async () => (await api.get<ListResponse<ClassItem>>(`/classes?offset=0&limit=200${selectedSchoolId ? `&school_id=${selectedSchoolId}` : ""}`)).data,
   });
   const teachersQuery = useQuery({
     queryKey: ["teachers-lookup", selectedSchoolId, role ?? "", currentUsername ?? ""],
-    enabled: canFetchTeachers && activeTab === "sampul",
+    enabled:
+      canFetchTeachers &&
+      (activeTab === "sampul" || (isSdSmpSma && role === "wali_kelas")),
     queryFn: async () => (await api.get<ListResponse<Teacher>>(`/teachers?offset=0&limit=300&fields=summary${selectedSchoolId ? `&school_id=${selectedSchoolId}` : ""}`)).data,
   });
   const allStudentsQ = useQuery({
     queryKey: ["students-lookup", selectedSchoolId, role ?? "", currentUsername ?? ""],
-    enabled: activeTab === "sampul",
+    enabled: activeTab === "sampul" || isKurmerWorkspaceTab,
     queryFn: async () => (await api.get<ListResponse<ReportStudent>>(`/students?offset=0&limit=1000&fields=summary${selectedSchoolId ? `&school_id=${selectedSchoolId}` : ""}`)).data,
   });
 
   const classList = useMemo(() => extractList<ClassItem>(classesQuery.data), [classesQuery.data]);
   const teacherList = useMemo(() => extractList<Teacher>(teachersQuery.data), [teachersQuery.data]);
   const allStudentList = useMemo(() => extractList<ReportStudent>(allStudentsQ.data), [allStudentsQ.data]);
+
+  const currentTeacherId = useMemo(() => {
+    if (currentUserId) return String(currentUserId);
+    if (!currentUsername) return "";
+    const me = teacherList.find((t) => t.username === currentUsername);
+    return me ? String(getEntityId(me)) : "";
+  }, [currentUserId, currentUsername, teacherList]);
+
+  const classById = useMemo(
+    () => new Map(classList.map((cls) => [String(getEntityId(cls)), cls])),
+    [classList],
+  );
+
+  // Admin / Super Admin dapat mengelola semua kelas; Wali Kelas hanya untuk rombel walinya sendiri.
+  const canManageHomeroomForClass = (classId: EntityId): boolean => {
+    if (isAdminLike(role)) return true;
+    if (role !== "wali_kelas") return false;
+    const cls = classById.get(String(classId));
+    if (!cls || !cls.homeroom_teacher_id) return false;
+    const hrId = String(cls.homeroom_teacher_id);
+    if (currentTeacherId && hrId === currentTeacherId) return true;
+    if (cls.homeroom_teacher?.username && currentUsername && cls.homeroom_teacher.username === currentUsername) {
+      return true;
+    }
+    return false;
+  };
 
   // Master watermark sampul — dipakai tabel kelas staff dan modal mapping admin.
   const watermarksQ = useQuery({
@@ -572,10 +629,136 @@ export default function ReportsPage() {
     return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   }, [classList, role, isPortalUser, currentUsername, teacherList]);
 
+  // Daftar kelas untuk tab P5 / Ekstrakurikuler / Kenaikan
+  const kurmerWorkspaceClasses = useMemo(() => {
+    const base = classList.length > 0 ? classList : [];
+    const sorted = [...base].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (role === "wali_kelas") {
+      const homeroomOnly = sorted.filter((c) => canManageHomeroomForClass(getEntityId(c)));
+      if (homeroomOnly.length > 0) return homeroomOnly;
+    }
+    return sorted;
+  }, [classList, role, currentTeacherId, currentUsername]);
+
+  const effectiveWorkspaceClassId = useMemo(() => {
+    if (
+      selectedWorkspaceClassId &&
+      kurmerWorkspaceClasses.some((c) => String(getEntityId(c)) === selectedWorkspaceClassId)
+    ) {
+      return selectedWorkspaceClassId;
+    }
+    const first = kurmerWorkspaceClasses[0];
+    return first ? String(getEntityId(first)) : "";
+  }, [kurmerWorkspaceClasses, selectedWorkspaceClassId]);
+
+  const activeWorkspaceClass = useMemo(
+    () =>
+      kurmerWorkspaceClasses.find((c) => String(getEntityId(c)) === effectiveWorkspaceClassId) ??
+      null,
+    [kurmerWorkspaceClasses, effectiveWorkspaceClassId],
+  );
+
+  // Enrollments for selected Kurmer workspace class (P5 / Ekskul / Kenaikan)
+  const workspaceEnrollmentsQ = useQuery({
+    queryKey: [
+      "enrollments",
+      effectiveWorkspaceClassId,
+      semesterNumber,
+      academicYearValue,
+      selectedSchoolId ?? "",
+    ],
+    enabled: Boolean(
+      isKurmerWorkspaceTab && effectiveWorkspaceClassId && semesterNumber && academicYearValue,
+    ),
+    queryFn: async () => {
+      const res = await api.get<ListResponse<{ id?: EntityId; student_id: EntityId; class_id: EntityId }>>(
+        "/enrollments",
+        {
+          params: {
+            limit: 500,
+            offset: 0,
+            class_id: effectiveWorkspaceClassId,
+            semester: semesterNumber,
+            academic_year: academicYearValue,
+            is_active: true,
+          },
+        },
+      );
+      return res.data;
+    },
+  });
+
+  const workspaceStudents = useMemo<WorkspaceStudentItem[]>(() => {
+    const enrolls = extractList<{ student_id: EntityId }>(workspaceEnrollmentsQ.data);
+    const byId = new Map(allStudentList.map((s) => [String(getEntityId(s)), s]));
+    const list: WorkspaceStudentItem[] = [];
+    const seen = new Set<string>();
+    for (const e of enrolls) {
+      const sid = String(e.student_id);
+      if (seen.has(sid)) continue;
+      seen.add(sid);
+      const st = byId.get(sid);
+      if (st) {
+        list.push({ id: sid, nama: st.nama || "Siswa", nisn: st.nisn });
+      }
+    }
+    if (list.length === 0 && effectiveWorkspaceClassId) {
+      for (const st of allStudentList) {
+        if (
+          String(st.class_id) === effectiveWorkspaceClassId ||
+          (st.class && String(getEntityId(st.class)) === effectiveWorkspaceClassId)
+        ) {
+          const sid = String(getEntityId(st));
+          if (!seen.has(sid)) {
+            seen.add(sid);
+            list.push({ id: sid, nama: st.nama || "Siswa", nisn: st.nisn });
+          }
+        }
+      }
+    }
+    return list.sort((a, b) => a.nama.localeCompare(b.nama, "id-ID"));
+  }, [workspaceEnrollmentsQ.data, allStudentList, effectiveWorkspaceClassId]);
+
+  const finalizedStudentIdsByClass = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const row of reportSummaryQ.data?.students ?? []) {
+      if (!row.finalized) continue;
+      const cid = String(row.class_id);
+      const set = map.get(cid) ?? new Set<string>();
+      set.add(String(row.student_id));
+      map.set(cid, set);
+    }
+    return map;
+  }, [reportSummaryQ.data?.students]);
+
+  const activeWorkspaceLockedStudentIds = useMemo(() => {
+    const fromSummary = finalizedStudentIdsByClass.get(effectiveWorkspaceClassId);
+    if (fromSummary && fromSummary.size > 0) return fromSummary;
+    const summaryCls = classSummary.find(
+      (c) => String(c.class_id) === effectiveWorkspaceClassId,
+    );
+    if (
+      summaryCls &&
+      summaryCls.total_students > 0 &&
+      summaryCls.finalized_students >= summaryCls.total_students
+    ) {
+      return new Set(workspaceStudents.map((s) => s.id));
+    }
+    return new Set<string>();
+  }, [finalizedStudentIdsByClass, effectiveWorkspaceClassId, classSummary, workspaceStudents]);
+
+  // Reset tab if switching away from SD/SMP/SMA school
+  useEffect(() => {
+    if (!isSdSmpSma && (activeTab === "p5" || activeTab === "ekskul" || activeTab === "promotions")) {
+      setActiveTab("raport");
+    }
+  }, [isSdSmpSma, activeTab]);
+
   // Auto-expand kelas pertama (sekali per tab) agar daftar siswa langsung terlihat
   // di HP tanpa klik tambahan. Pilihan manual guru tetap menang.
   const autoExpandedRef = useRef<{ raport: boolean; sampul: boolean }>({ raport: false, sampul: false });
   useEffect(() => {
+    if (activeTab !== "raport" && activeTab !== "sampul") return;
     const ids: EntityId[] =
       activeTab === "raport"
         ? classSummary.map((row) => row.class_id)
@@ -648,47 +831,118 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {role === "siswa" ? "Rapor Saya" : role === "orang_tua" ? "Rapor Anak" : "Cetak Rapor"}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[#1C1917]">
+              {role === "siswa"
+                ? "Rapor Saya"
+                : role === "orang_tua"
+                  ? "Rapor Anak"
+                  : isSdSmpSma
+                    ? "E-Raport Kurikulum Merdeka"
+                    : "Cetak Rapor"}
+            </h1>
+            {isSdSmpSma && schoolJenjang && (
+              <span className="inline-flex rounded-full bg-[#FFF3EB] px-2.5 py-0.5 text-xs font-bold text-[#9A3412] ring-1 ring-[#FDBA74]">
+                Jenjang {schoolJenjang}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-[#57534E]">
             {role === "wali_kelas" || role === "guru_mapel"
-              ? "Kelola dan cetak rapor per kelas berdasarkan tahun ajaran. Anda hanya dapat melihat kelas yang Anda ampu."
+              ? isSdSmpSma
+                ? "Kelola P5, ekstrakurikuler, keputusan kenaikan/kelulusan, finalisasi snapshot SHA-256, dan cetak A4/F4."
+                : "Kelola dan cetak rapor per kelas berdasarkan tahun ajaran. Anda hanya dapat melihat kelas yang Anda ampu."
               : role === "siswa"
                 ? "Pratinjau dan unduh rapor resmi Anda per semester."
                 : role === "orang_tua"
                   ? "Pratinjau dan unduh rapor resmi anak yang tertaut dengan akun Anda."
-                  : "Kelola dan cetak rapor seluruh kelas di sekolah berdasarkan tahun ajaran."}
+                  : isSdSmpSma
+                    ? "Kelola E-Raport SD–SMP–SMA seluruh kelas: P5, Ekstrakurikuler, Kenaikan/Kelulusan, Finalisasi & Cetak A4/F4."
+                    : "Kelola dan cetak rapor seluruh kelas di sekolah berdasarkan tahun ajaran."}
           </p>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-xl shadow-inner border border-slate-200">
+        {/* Workspace Tab Bar — Terracotta & Kertas Gading */}
+        <div className="flex flex-wrap gap-1 rounded-xl border border-[#E7DFD3] bg-[#F4EDE2] p-1">
           <button
+            type="button"
             onClick={() => setActiveTab("raport")}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${activeTab === 'raport' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+              activeTab === "raport"
+                ? "bg-white text-[#C2410C] shadow-xs"
+                : "text-[#57534E] hover:text-[#1C1917]"
+            }`}
           >
-            Isi Rapor
+            <ClipboardCheck className="size-3.5" />
+            {isSdSmpSma && !isPortalUser ? "Rapor & Finalisasi" : "Isi Rapor"}
           </button>
+
+          {isSdSmpSma && !isPortalUser && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab("p5")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                  activeTab === "p5"
+                    ? "bg-white text-[#C2410C] shadow-xs"
+                    : "text-[#57534E] hover:text-[#1C1917]"
+                }`}
+              >
+                <Sparkles className="size-3.5" />
+                Kokurikuler / P5
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("ekskul")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                  activeTab === "ekskul"
+                    ? "bg-white text-[#C2410C] shadow-xs"
+                    : "text-[#57534E] hover:text-[#1C1917]"
+                }`}
+              >
+                <Award className="size-3.5" />
+                Ekstrakurikuler
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("promotions")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                  activeTab === "promotions"
+                    ? "bg-white text-[#C2410C] shadow-xs"
+                    : "text-[#57534E] hover:text-[#1C1917]"
+                }`}
+              >
+                <GraduationCap className="size-3.5" />
+                Kenaikan / Kelulusan
+              </button>
+            </>
+          )}
+
           <button
+            type="button"
             onClick={() => setActiveTab("sampul")}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${activeTab === 'sampul' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all sm:text-sm ${
+              activeTab === "sampul"
+                ? "bg-white text-[#C2410C] shadow-xs"
+                : "text-[#57534E] hover:text-[#1C1917]"
+            }`}
           >
-            Sampul & Biodata
+            Sampul &amp; Biodata
           </button>
         </div>
       </div>
 
-      {/* Filter semester & tahun ajaran — toolbar kompak satu baris */}
-      {activeTab === "raport" && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      {/* Filter semester, tahun ajaran & ukuran kertas (A4/F4 untuk SD-SMP-SMA) */}
+      {activeTab !== "sampul" && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#E7DFD3] bg-white px-4 py-3 shadow-xs lg:flex-row lg:items-center lg:justify-between lg:px-5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-              <Folder className="size-3.5 text-indigo-500" /> Semester
+            <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#57534E]">
+              <Folder className="size-3.5 text-[#C2410C]" /> Semester
             </span>
             {semestersForYear.length === 0 ? (
-              <span className="text-xs text-slate-400">Belum ada semester untuk tahun ajaran ini.</span>
+              <span className="text-xs text-[#57534E]">Belum ada semester untuk tahun ajaran ini.</span>
             ) : (
               semestersForYear.map((s) => {
                 const sid = getEntityId(s);
@@ -703,8 +957,8 @@ export default function ReportsPage() {
                     onClick={() => setSemesterID(sid)}
                     className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition duration-150 ${
                       isActive
-                        ? "bg-gradient-to-r from-indigo-600 to-emerald-600 text-white shadow-sm"
-                        : "border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                        ? "bg-[#C2410C] text-white shadow-xs"
+                        : "border border-[#E7DFD3] bg-[#FAF7F2] text-[#57534E] hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412]"
                     }`}
                   >
                     {isActive ? <FolderOpen className="size-4" /> : <Folder className="size-3.5" />}
@@ -715,22 +969,152 @@ export default function ReportsPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider text-slate-400">Tahun Ajaran:</span>
-            <FilterableSelect
-              placeholder="Pilih Tahun Ajaran"
-              value={effectiveYearID}
-              onChange={(val) => { setAcademicYearID(val); setSemesterID(""); }}
-              options={yearList.map((y) => ({ value: getEntityId(y), label: y.is_active ? `${y.year} (Aktif)` : y.year }))}
-              className="w-full sm:w-56"
-            />
+          <div className="flex flex-wrap items-center gap-3">
+            {isSdSmpSma && activeTab === "raport" && (
+              <div className="flex items-center gap-2">
+                <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider text-[#57534E]">
+                  Kertas:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Ukuran kertas rapor"
+                  className="inline-flex rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={paperSize === "a4"}
+                    onClick={() => setPaperSize("a4")}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                      paperSize === "a4"
+                        ? "bg-[#C2410C] text-white shadow-xs"
+                        : "text-[#57534E] hover:text-[#1C1917]"
+                    }`}
+                  >
+                    A4
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={paperSize === "f4"}
+                    onClick={() => setPaperSize("f4")}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                      paperSize === "f4"
+                        ? "bg-[#C2410C] text-white shadow-xs"
+                        : "text-[#57534E] hover:text-[#1C1917]"
+                    }`}
+                  >
+                    F4 / Folio
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5">
+              <span className="whitespace-nowrap text-xs font-bold uppercase tracking-wider text-[#57534E]">Tahun Ajaran:</span>
+              <FilterableSelect
+                placeholder="Pilih Tahun Ajaran"
+                value={effectiveYearID}
+                onChange={(val) => { setAcademicYearID(val); setSemesterID(""); }}
+                options={yearList.map((y) => ({ value: getEntityId(y), label: y.is_active ? `${y.year} (Aktif)` : y.year }))}
+                className="w-full sm:w-52"
+              />
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* Kurikulum Merdeka Class Selector Bar for P5 / Ekskul / Kenaikan tabs */}
+      {isKurmerWorkspaceTab && !!academicYearValue && !!semesterNumber && (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#E7DFD3] bg-white px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#57534E]">
+                Rombongan Belajar:
+              </span>
+              {kurmerWorkspaceClasses.length === 0 ? (
+                <span className="text-xs text-[#57534E]">Belum ada kelas tersedia.</span>
+              ) : (
+                kurmerWorkspaceClasses.slice(0, 8).map((cls) => {
+                  const cid = String(getEntityId(cls));
+                  const active = cid === effectiveWorkspaceClassId;
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => setSelectedWorkspaceClassId(cid)}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "border-[#C2410C] bg-[#FFF3EB] text-[#9A3412]"
+                          : "border-[#E7DFD3] bg-[#FAF7F2] text-[#57534E] hover:border-[#D6CBB9] hover:text-[#1C1917]"
+                      }`}
+                    >
+                      {cls.name}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            {kurmerWorkspaceClasses.length > 8 && (
+              <FilterableSelect
+                placeholder="Pilih Kelas"
+                value={effectiveWorkspaceClassId}
+                onChange={(val) => setSelectedWorkspaceClassId(String(val))}
+                options={kurmerWorkspaceClasses.map((c) => ({
+                  value: String(getEntityId(c)),
+                  label: c.name,
+                }))}
+                className="w-full sm:w-56"
+              />
+            )}
+          </div>
+
+          {activeWorkspaceClass ? (
+            <>
+              {activeTab === "p5" && (
+                <P5Workspace
+                  classId={effectiveWorkspaceClassId}
+                  className={activeWorkspaceClass.name}
+                  academicYear={academicYearValue}
+                  semester={semesterNumber}
+                  students={workspaceStudents}
+                  canEdit={canManageHomeroomForClass(effectiveWorkspaceClassId)}
+                  lockedStudentIds={activeWorkspaceLockedStudentIds}
+                />
+              )}
+              {activeTab === "ekskul" && (
+                <ExtracurricularsWorkspace
+                  classId={effectiveWorkspaceClassId}
+                  className={activeWorkspaceClass.name}
+                  academicYear={academicYearValue}
+                  semester={semesterNumber}
+                  students={workspaceStudents}
+                  canEdit={canManageHomeroomForClass(effectiveWorkspaceClassId)}
+                  lockedStudentIds={activeWorkspaceLockedStudentIds}
+                />
+              )}
+              {activeTab === "promotions" && (
+                <PromotionsWorkspace
+                  classId={effectiveWorkspaceClassId}
+                  className={activeWorkspaceClass.name}
+                  gradeLevel={activeWorkspaceClass.grade_level}
+                  academicYear={academicYearValue}
+                  semester={semesterNumber}
+                  students={workspaceStudents}
+                  canEdit={canManageHomeroomForClass(effectiveWorkspaceClassId)}
+                  lockedStudentIds={activeWorkspaceLockedStudentIds}
+                />
+              )}
+            </>
+          ) : (
+            <div className="rounded-2xl border border-[#E7DFD3] bg-white p-8 text-center text-sm text-[#57534E]">
+              Pilih kelas untuk mengelola data rapor Kurikulum Merdeka.
+            </div>
+          )}
         </div>
       )}
 
       {/* Main Table Content */}
       {activeTab === "raport" && !!academicYearValue && !!semesterNumber && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col">
+        <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white shadow-sm flex flex-col">
           {reportSummaryQ.isPending ? (
             <div className="divide-y divide-slate-100 p-4 sm:p-5" aria-busy="true" aria-label="Memuat ringkasan rapor">
               {Array.from({ length: isPortalUser ? 2 : 4 }).map((_, idx) => (
@@ -741,7 +1125,7 @@ export default function ReportsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="h-6 w-20 animate-pulse rounded-full bg-slate-100" />
-                    <div className="h-9 w-28 animate-pulse rounded-lg bg-indigo-100/70" />
+                    <div className="h-9 w-28 animate-pulse rounded-lg bg-[#FFF3EB]" />
                   </div>
                 </div>
               ))}
@@ -766,13 +1150,18 @@ export default function ReportsPage() {
               academicYearValue={academicYearValue}
               semesterNumber={semesterNumber}
               role={role}
+              isSdSmpSma={isSdSmpSma}
+              paperSize={paperSize}
+              onOpenSnapshot={(studentId, studentName) =>
+                setSnapshotPreviewTarget({ studentId, studentName })
+              }
             />
           ) : classSummary.length === 0 ? (
-            <div className="p-8 text-center text-slate-500">Tidak ada data kelas yang Anda ampu untuk term ini.</div>
+            <div className="p-8 text-center text-[#57534E]">Tidak ada data kelas yang Anda ampu untuk term ini.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="block w-full text-left text-sm text-slate-600 md:table">
-                <thead className="hidden bg-slate-50 text-slate-500 border-b border-slate-200 md:table-header-group">
+              <table className="block w-full text-left text-sm text-[#57534E] md:table">
+                <thead className="hidden border-b border-[#E7DFD3] bg-[#FAF7F2] text-[#57534E] md:table-header-group">
                   <tr>
                     <th className="px-5 py-4 font-semibold uppercase tracking-wider">Nama Kelas</th>
                     <th className="px-5 py-4 font-semibold uppercase tracking-wider text-center">Total Siswa</th>
@@ -782,21 +1171,39 @@ export default function ReportsPage() {
                     <th className="px-5 py-4 font-semibold uppercase tracking-wider text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="block divide-y divide-slate-100 md:table-row-group">
-                  {classSummary.map((row) => (
-                    <ClassReportRow
-                      key={String(row.class_id)}
-                      row={row}
-                      isExpanded={expandedClasses.has(row.class_id)}
-                      onToggle={() => toggleClass(row.class_id)}
-                      academicYearValue={academicYearValue}
-                      semesterNumber={semesterNumber}
-                      printCategories={printCategories}
-                      canFinalize={canFinalizeClass}
-                      isPortalUser={isPortalUser}
-                      onFinalized={() => { void reportSummaryQ.refetch(); }}
-                    />
-                  ))}
+                <tbody className="block divide-y divide-[#F4EDE2] md:table-row-group">
+                  {classSummary.map((row) => {
+                    const canFinalizeThisClass = isSdSmpSma
+                      ? canManageHomeroomForClass(row.class_id)
+                      : canFinalizeLegacyClass;
+                    return (
+                      <ClassReportRow
+                        key={String(row.class_id)}
+                        row={row}
+                        isExpanded={expandedClasses.has(row.class_id)}
+                        onToggle={() => toggleClass(row.class_id)}
+                        academicYearValue={academicYearValue}
+                        semesterNumber={semesterNumber}
+                        printCategories={printCategories}
+                        canFinalize={canFinalizeThisClass}
+                        canUnlock={canUnlockReports}
+                        isPortalUser={isPortalUser}
+                        isSdSmpSma={isSdSmpSma}
+                        paperSize={paperSize}
+                        onOpenChecklist={() =>
+                          setChecklistModalClass({
+                            classId: row.class_id,
+                            className: row.class_name,
+                            canFinalize: canFinalizeThisClass,
+                          })
+                        }
+                        onOpenSnapshot={(studentId, studentName) =>
+                          setSnapshotPreviewTarget({ studentId, studentName })
+                        }
+                        onFinalized={() => { void reportSummaryQ.refetch(); }}
+                      />
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -808,7 +1215,7 @@ export default function ReportsPage() {
 
       {/* Header + aksi kelola template sampul (khusus Admin / Super Admin) */}
       {activeTab === "sampul" && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-4 shadow-sm sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-sm font-semibold text-slate-800">Cetak Sampul &amp; Biodata per Siswa</h2>
@@ -822,7 +1229,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => setCoverTemplateOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-indigo-700"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-[#9A3412]"
               >
                 <Settings2 className="size-4" /> Atur Watermark Sampul &amp; Kelas
               </button>
@@ -833,7 +1240,7 @@ export default function ReportsPage() {
 
       {/* Main Table Content for Sampul */}
       {activeTab === "sampul" && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col">
+        <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white shadow-sm flex flex-col">
           {classesQuery.isLoading || (canFetchTeachers && teachersQuery.isLoading) || allStudentsQ.isLoading ? (
             <div className="divide-y divide-slate-100 p-4 sm:p-5" aria-busy="true" aria-label="Memuat data kelas">
               {Array.from({ length: 4 }).map((_, idx) => (
@@ -842,7 +1249,7 @@ export default function ReportsPage() {
                     <div className="h-4 w-40 animate-pulse rounded-md bg-slate-200" />
                     <div className="h-3 w-24 animate-pulse rounded-md bg-slate-100" />
                   </div>
-                  <div className="h-6 w-28 animate-pulse rounded-full bg-emerald-100/60" />
+                  <div className="h-6 w-28 animate-pulse rounded-full bg-[#FFF3EB]" />
                 </div>
               ))}
             </div>
@@ -890,7 +1297,7 @@ export default function ReportsPage() {
                               </div>
                               {!isPortalUser && (
                                 classWatermark ? (
-                                  <span className="inline-flex max-w-[40%] items-center gap-1.5 truncate rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
+                                  <span className="inline-flex max-w-[40%] items-center gap-1.5 truncate rounded-full bg-[#FFF3EB] px-2 py-1 text-[11px] font-semibold text-[#9A3412] ring-1 ring-[#FED7AA]">
                                     {classWatermark.image_data && (
                                       <img src={classWatermark.image_data} alt="" className="size-4 rounded object-cover" />
                                     )}
@@ -922,7 +1329,7 @@ export default function ReportsPage() {
                           {!isPortalUser && (
                             <td className="px-5 py-4">
                               {classWatermark ? (
-                                <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">
+                                <span className="inline-flex items-center gap-2 rounded-full bg-[#FFF3EB] px-2.5 py-1 text-xs font-semibold text-[#9A3412] ring-1 ring-[#FED7AA]">
                                   {classWatermark.image_data && (
                                     <img src={classWatermark.image_data} alt="" className="size-5 rounded object-cover" />
                                   )}
@@ -963,10 +1370,10 @@ export default function ReportsPage() {
       >
         <div className="space-y-6">
           {/* Form tambah watermark baru */}
-          <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+          <section className="space-y-3 rounded-xl border border-[#FDBA74] bg-[#FFF3EB]/60 p-4">
             <div>
-              <h3 className="text-sm font-bold text-emerald-900">Form Tambah Watermark PNG Baru</h3>
-              <p className="mt-0.5 text-xs text-emerald-700">Unggah gambar watermark (PNG/JPG) lalu pilih kelas yang akan memakainya.</p>
+              <h3 className="text-sm font-bold text-[#7C2D12]">Form Tambah Watermark PNG Baru</h3>
+              <p className="mt-0.5 text-xs text-[#9A3412]">Unggah gambar watermark (PNG/JPG) lalu pilih kelas yang akan memakainya.</p>
             </div>
 
             <label className="block space-y-1">
@@ -975,7 +1382,7 @@ export default function ReportsPage() {
                 value={newWmName}
                 onChange={(event) => setNewWmName(event.target.value)}
                 placeholder="Bingkai Kelompok B"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                className="w-full rounded-lg border border-[#E7DFD3] bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#FDBA74] focus:ring-2 focus:ring-[#FED7AA]"
               />
             </label>
 
@@ -995,7 +1402,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => wmFileInputRef.current?.click()}
-                className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-emerald-300 bg-white p-4 text-emerald-600 transition-colors hover:border-emerald-500 hover:bg-emerald-50"
+                className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-[#FDBA74] bg-white p-4 text-[#C2410C] transition-colors hover:border-[#C2410C] hover:bg-[#FFF3EB]"
               >
                 <UploadCloud className="size-6" />
                 <span className="text-xs font-semibold">{newWmFileName || "Klik untuk memilih file PNG/JPG"}</span>
@@ -1020,7 +1427,7 @@ export default function ReportsPage() {
                           selected ? prev.filter((id) => id !== classIdValue) : [...prev, classIdValue],
                         )
                       }
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${selected ? "bg-emerald-100 text-emerald-800 ring-emerald-200" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"}`}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${selected ? "bg-[#FFEDD5] text-[#9A3412] ring-[#FDBA74]" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"}`}
                     >
                       {selected ? "✓ " : ""}{cls.name}
                     </button>
@@ -1034,7 +1441,7 @@ export default function ReportsPage() {
                 type="button"
                 disabled={createWatermarkMutation.isPending || !newWmName.trim() || !newWmImageData}
                 onClick={() => createWatermarkMutation.mutate()}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition duration-150 hover:bg-emerald-700 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#C2410C] px-4 py-2 text-sm font-semibold text-white transition duration-150 hover:bg-[#9A3412] disabled:opacity-60"
               >
                 {createWatermarkMutation.isPending ? <Loader2Icon className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}
                 + Upload &amp; Simpan Watermark
@@ -1056,7 +1463,7 @@ export default function ReportsPage() {
                 {watermarks.map((wm) => {
                   const mappedIds = wm.class_ids ?? [];
                   return (
-                    <div key={wm.id} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                    <div key={wm.id} className="flex gap-3 rounded-xl border border-[#E7DFD3] bg-white p-3 shadow-sm">
                       <img src={wm.image_data} alt={wm.name} className="aspect-[210/297] w-20 shrink-0 rounded-lg border border-slate-200 object-cover shadow-xs bg-white" />
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -1092,7 +1499,7 @@ export default function ReportsPage() {
                                       : [...mappedIds, classIdValue];
                                     updateWatermarkMutation.mutate({ id: wm.id, name: wm.name, class_ids: nextIds });
                                   }}
-                                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition disabled:opacity-60 ${active ? "bg-emerald-100 text-emerald-800 ring-emerald-200" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"}`}
+                                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition disabled:opacity-60 ${active ? "bg-[#FFEDD5] text-[#9A3412] ring-[#FDBA74]" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"}`}
                                 >
                                   {cls.name}
                                 </button>
@@ -1144,6 +1551,53 @@ export default function ReportsPage() {
         )}
       </Modal>
 
+      {/* Kurikulum Merdeka Checklist & Finalisasi Modal */}
+      {isSdSmpSma && !isPortalUser && academicYearValue && semesterNumber && (
+        <KurmerChecklistModal
+          open={Boolean(checklistModalClass)}
+          onClose={() => setChecklistModalClass(null)}
+          classId={checklistModalClass?.classId ?? null}
+          className={checklistModalClass?.className ?? ""}
+          academicYear={academicYearValue}
+          semester={semesterNumber}
+          canFinalize={Boolean(checklistModalClass?.canFinalize)}
+          canUnlock={canUnlockReports}
+          finalizedStudentIds={
+            checklistModalClass
+              ? finalizedStudentIdsByClass.get(String(checklistModalClass.classId))
+              : undefined
+          }
+          onFinalized={() => {
+            void reportSummaryQ.refetch();
+          }}
+          onUnlocked={() => {
+            void reportSummaryQ.refetch();
+          }}
+        />
+      )}
+
+      {/* Kurikulum Merdeka Native Snapshot v2 Viewer Modal (Staff + Siswa + Orang Tua) */}
+      {academicYearValue && semesterNumber && (
+        <Modal
+          open={Boolean(snapshotPreviewTarget)}
+          title={
+            snapshotPreviewTarget
+              ? `Pratinjau Rapor — ${snapshotPreviewTarget.studentName}`
+              : "Pratinjau Rapor"
+          }
+          onClose={() => setSnapshotPreviewTarget(null)}
+        >
+          {snapshotPreviewTarget && (
+            <KurmerSnapshotViewer
+              studentId={snapshotPreviewTarget.studentId}
+              academicYear={academicYearValue}
+              semester={semesterNumber}
+              defaultPaper={paperSize}
+            />
+          )}
+        </Modal>
+      )}
+
     </div>
   );
 }
@@ -1160,18 +1614,28 @@ function PortalStudentReportsList({
   academicYearValue,
   semesterNumber,
   role,
+  isSdSmpSma,
+  paperSize,
+  onOpenSnapshot,
 }: {
   students: readonly ReportSummaryStudentRow[];
   academicYearValue: string;
   semesterNumber: number;
   role: CanonicalRole | null;
+  isSdSmpSma: boolean;
+  paperSize: ReportPaperSize;
+  onOpenSnapshot: (studentId: EntityId, studentName: string) => void;
 }) {
   const { showToast } = useToast();
 
   const studentPreviewMutation = useMutation({
     mutationFn: async (studentId: EntityId) => {
       const res = await api.get(`/reports/students/${studentId}/preview`, {
-        params: { semester: semesterNumber, academic_year: academicYearValue },
+        params: {
+          semester: semesterNumber,
+          academic_year: academicYearValue,
+          ...(isSdSmpSma ? { paper: paperSize } : {}),
+        },
         responseType: "blob",
       });
       const url = URL.createObjectURL(new Blob([res.data], { type: "text/html" }));
@@ -1184,11 +1648,19 @@ function PortalStudentReportsList({
   const studentPdfMutation = useMutation({
     mutationFn: async (row: ReportSummaryStudentRow) => {
       const res = await api.get(`/reports/students/${row.student_id}/pdf`, {
-        params: { semester: semesterNumber, academic_year: academicYearValue },
+        params: {
+          semester: semesterNumber,
+          academic_year: academicYearValue,
+          ...(isSdSmpSma ? { paper: paperSize } : {}),
+        },
         responseType: "blob",
       });
       const stName = row.student_name || String(row.student_id);
-      await openPdfBlob(res.data, `Rapor_${stName}_S${semesterNumber}_${academicYearValue}.pdf`);
+      const paperSuffix = isSdSmpSma ? `_${paperSize.toUpperCase()}` : "";
+      await openPdfBlob(
+        res.data,
+        `Rapor_${stName}_S${semesterNumber}_${academicYearValue}${paperSuffix}.pdf`,
+      );
     },
     onSuccess: () => showToast("Berhasil membuka PDF rapor", "success"),
     onError: (error) => showPdfErrorToast(error, "Gagal membuka PDF rapor", showToast),
@@ -1223,7 +1695,7 @@ function PortalStudentReportsList({
 
   if (students.length === 0) {
     return (
-      <div className="p-8 text-center text-sm text-slate-500">
+      <div className="p-8 text-center text-sm text-[#57534E]">
         {role === "orang_tua"
           ? "Belum ada data rapor anak yang tersedia untuk semester ini."
           : "Belum ada data rapor Anda yang tersedia untuk semester ini."}
@@ -1232,7 +1704,7 @@ function PortalStudentReportsList({
   }
 
   return (
-    <div className="divide-y divide-slate-100">
+    <div className="divide-y divide-[#F4EDE2]">
       {students.map((row) => {
         const studentId = row.student_id;
         const pct = Math.max(0, Math.min(100, row.completeness_pct ?? 0));
@@ -1252,62 +1724,88 @@ function PortalStudentReportsList({
           >
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-900">{row.student_name || "Siswa"}</span>
+                <span className="font-semibold text-[#1C1917]">{row.student_name || "Siswa"}</span>
                 {row.class_name && (
-                  <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                  <span className="inline-flex rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-medium text-[#57534E] ring-1 ring-[#E7DFD3]">
                     {row.class_name}
                   </span>
                 )}
                 {isFinal ? (
-                  <span className="inline-flex rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
-                    Final
+                  <span className="inline-flex rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-xs font-semibold text-[#166534] ring-1 ring-[#BBF7D0]">
+                    Final &amp; Terverifikasi
                   </span>
                 ) : isComplete ? (
-                  <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                  <span className="inline-flex rounded-full bg-[#FFF3EB] px-2.5 py-0.5 text-xs font-semibold text-[#9A3412] ring-1 ring-[#FDBA74]">
                     Siap Cetak
                   </span>
                 ) : (
-                  <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
+                  <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 tabular-nums">
                     Progres {pct}%
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 tabular-nums">
+              <p className="text-xs text-[#57534E] tabular-nums">
                 Tahun Ajaran {academicYearValue} · Semester {semesterNumber}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                title="Preview Rapor"
-                disabled={previewPending}
-                onClick={() => studentPreviewMutation.mutate(studentId)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50 md:min-h-0"
-              >
-                {previewPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <PrinterIcon className="size-3.5" />}
-                Preview
-              </button>
-              <button
-                type="button"
-                title="Unduh Rapor PDF"
-                disabled={pdfPending}
-                onClick={() => studentPdfMutation.mutate(row)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-50 md:min-h-0"
-              >
-                {pdfPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
-                Unduh PDF
-              </button>
-              <button
-                type="button"
-                title="Unduh Rapor Word (.docx)"
-                disabled={wordPending}
-                onClick={() => studentWordMutation.mutate(row)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50 md:min-h-0"
-              >
-                {wordPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileText className="size-3.5" />}
-                Word
-              </button>
+              {isSdSmpSma ? (
+                <>
+                  <button
+                    type="button"
+                    title="Lihat Rapor Kurikulum Merdeka"
+                    onClick={() => onOpenSnapshot(studentId, row.student_name || "Siswa")}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#9A3412] md:min-h-0"
+                  >
+                    <Eye className="size-3.5" />
+                    Lihat Rapor
+                  </button>
+                  <button
+                    type="button"
+                    title={`Unduh Rapor PDF (${paperSize.toUpperCase()})`}
+                    disabled={pdfPending}
+                    onClick={() => studentPdfMutation.mutate(row)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412] disabled:opacity-50 md:min-h-0"
+                  >
+                    {pdfPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+                    Unduh PDF ({paperSize.toUpperCase()})
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    title="Preview Rapor"
+                    disabled={previewPending}
+                    onClick={() => studentPreviewMutation.mutate(studentId)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#FFF3EB] px-3 py-1.5 text-xs font-semibold text-[#9A3412] transition-colors hover:bg-[#FFEDD5] disabled:opacity-50 md:min-h-0"
+                  >
+                    {previewPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <PrinterIcon className="size-3.5" />}
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    title="Unduh Rapor PDF"
+                    disabled={pdfPending}
+                    onClick={() => studentPdfMutation.mutate(row)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-800 transition-colors hover:bg-stone-200 disabled:opacity-50 md:min-h-0"
+                  >
+                    {pdfPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+                    Unduh PDF
+                  </button>
+                  <button
+                    type="button"
+                    title="Unduh Rapor Word (.docx)"
+                    disabled={wordPending}
+                    onClick={() => studentWordMutation.mutate(row)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50 md:min-h-0"
+                  >
+                    {wordPending ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileText className="size-3.5" />}
+                    Word
+                  </button>
+                </>
+              )}
             </div>
           </div>
         );
@@ -1332,7 +1830,12 @@ function ClassReportRow({
   semesterNumber,
   printCategories,
   canFinalize,
+  canUnlock,
   isPortalUser,
+  isSdSmpSma,
+  paperSize,
+  onOpenChecklist,
+  onOpenSnapshot,
   onFinalized,
 }: {
   row: ClassSummaryRow;
@@ -1342,7 +1845,12 @@ function ClassReportRow({
   semesterNumber: number;
   printCategories: readonly ReportPrintCategory[];
   canFinalize: boolean;
+  canUnlock: boolean;
   isPortalUser: boolean;
+  isSdSmpSma: boolean;
+  paperSize: ReportPaperSize;
+  onOpenChecklist: () => void;
+  onOpenSnapshot: (studentId: EntityId, studentName: string) => void;
   onFinalized: () => void;
 }) {
   const { selectedSchoolId } = useSchool();
@@ -1362,15 +1870,23 @@ function ClassReportRow({
   // tunggal "Cetak Rapor" tanpa chevron bila tak ada kategori tambahan.
   const assessedCategories = checklistQ.data?.assessed_categories;
   const classPrintCategories = useMemo(
-    () => filterAssessedPrintCategories(printCategories, assessedCategories ?? []),
-    [printCategories, assessedCategories],
+    () => (isSdSmpSma ? [] : filterAssessedPrintCategories(printCategories, assessedCategories ?? [])),
+    [isSdSmpSma, printCategories, assessedCategories],
   );
 
   const classReportMutation = useMutation({
     mutationFn: async (classID: EntityId) => {
       if (!semesterNumber || !academicYearValue || !classID) return;
-      const res = await api.get(`/reports/classes/${classID}/pdf`, { params: { semester: semesterNumber, academic_year: academicYearValue }, responseType: "blob" });
-      await openPdfBlob(res.data, `Rapor_${row.class_name}_S${semesterNumber}_${academicYearValue}.pdf`);
+      const res = await api.get(`/reports/classes/${classID}/pdf`, {
+        params: {
+          semester: semesterNumber,
+          academic_year: academicYearValue,
+          ...(isSdSmpSma ? { paper: paperSize } : {}),
+        },
+        responseType: "blob",
+      });
+      const suffix = isSdSmpSma ? `_${paperSize.toUpperCase()}` : "";
+      await openPdfBlob(res.data, `Rapor_${row.class_name}_S${semesterNumber}_${academicYearValue}${suffix}.pdf`);
     },
     onSuccess: () => showToast("Berhasil membuka rapor kelas", "success"),
     onError: (e: unknown) => {
@@ -1424,56 +1940,80 @@ function ClassReportRow({
       {/* Kartu kelas mobile (< md): tanpa scroll horizontal, aksi langsung terlihat */}
       <tr className="block md:hidden">
         <td className="block p-0">
-          <div className={`px-4 py-3.5 ${isExpanded ? "bg-indigo-50/40" : "bg-white"}`}>
+          <div className={`px-4 py-3.5 ${isExpanded ? "bg-[#FFF3EB]/40" : "bg-white"}`}>
             <button
               type="button"
               aria-expanded={isExpanded}
               onClick={onToggle}
               className="flex w-full items-center gap-3 text-left"
             >
-              <ChevronRight className={`size-4 shrink-0 text-slate-400 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+              <ChevronRight className={`size-4 shrink-0 text-[#57534E] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold text-slate-900">{row.class_name}</div>
-                <div className="text-xs text-slate-500">{row.level} • {row.total_students} siswa</div>
+                <div className="truncate font-semibold text-[#1C1917]">{row.class_name}</div>
+                <div className="text-xs text-[#57534E]">{row.level} • {row.total_students} siswa</div>
               </div>
-              <span className="shrink-0 text-xs font-bold text-slate-700">{row.completeness_pct}%</span>
+              <span className="shrink-0 font-mono text-xs font-bold text-[#1C1917] tabular-nums">{row.completeness_pct}%</span>
             </button>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${row.ready_students === row.total_students && row.total_students > 0 ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums ${row.ready_students === row.total_students && row.total_students > 0 ? "bg-[#F0FDF4] text-[#166534] ring-1 ring-[#BBF7D0]" : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"}`}>
                 Siap: {row.ready_students}/{row.total_students}
               </span>
-              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${row.finalized_students === row.total_students && row.total_students > 0 ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-700"}`}>
+              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums ${row.finalized_students === row.total_students && row.total_students > 0 ? "bg-[#FFF3EB] text-[#9A3412] ring-1 ring-[#FDBA74]" : "bg-[#FAF7F2] text-[#57534E] ring-1 ring-[#E7DFD3]"}`}>
                 Final: {row.finalized_students}/{row.total_students}
               </span>
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+              <span className="inline-flex items-center rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-xs font-medium text-[#57534E] tabular-nums">
                 Progress: {row.completeness_pct}%
               </span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full bg-indigo-500 transition-all duration-500" style={{ width: `${row.completeness_pct}%` }} />
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#F4EDE2]">
+              <div className="h-full bg-[#C2410C] transition-all duration-500" style={{ width: `${row.completeness_pct}%` }} />
             </div>
             {!isPortalUser && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <CategoryPrintSplitButton
-                  categories={classPrintCategories}
-                  label="Cetak Rapor Kelas"
-                  fullTitle="Cetak rapor lengkap kelas"
-                  pendingKey={classPendingKey}
-                  onPrintFull={() => classReportMutation.mutate(row.class_id)}
-                  onPrintCategory={(categoryCode) =>
-                    classCategoryReportMutation.mutate({ categoryCode, targetId: row.class_id })
-                  }
-                />
-                {canFinalize && row.ready_students > row.finalized_students && (
-                  <button
-                    type="button"
-                    title="Finalisasi Semua yang Siap"
-                    disabled={finalizeClassReadyMutation.isPending && finalizeClassReadyMutation.variables === row.class_id}
-                    onClick={() => finalizeClassReadyMutation.mutate(row.class_id)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
-                  >
-                    <CheckCircleIcon className="size-3.5" /> Finalisasi
-                  </button>
+                {isSdSmpSma ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onOpenChecklist}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#9A3412]"
+                    >
+                      <ClipboardCheck className="size-3.5" />
+                      {canFinalize ? "Checklist & Finalisasi" : "Lihat Checklist"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={classPendingKey !== null}
+                      onClick={() => classReportMutation.mutate(row.class_id)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412] disabled:opacity-50"
+                    >
+                      {classPendingKey === "full" ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+                      PDF Kelas ({paperSize.toUpperCase()})
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <CategoryPrintSplitButton
+                      categories={classPrintCategories}
+                      label="Cetak Rapor Kelas"
+                      fullTitle="Cetak rapor lengkap kelas"
+                      pendingKey={classPendingKey}
+                      onPrintFull={() => classReportMutation.mutate(row.class_id)}
+                      onPrintCategory={(categoryCode) =>
+                        classCategoryReportMutation.mutate({ categoryCode, targetId: row.class_id })
+                      }
+                    />
+                    {canFinalize && row.ready_students > row.finalized_students && (
+                      <button
+                        type="button"
+                        title="Finalisasi Semua yang Siap"
+                        disabled={finalizeClassReadyMutation.isPending && finalizeClassReadyMutation.variables === row.class_id}
+                        onClick={() => finalizeClassReadyMutation.mutate(row.class_id)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#FFF3EB] px-3 py-1.5 text-xs font-semibold text-[#9A3412] transition-colors hover:bg-[#FFEDD5] disabled:opacity-50"
+                      >
+                        <CheckCircleIcon className="size-3.5" /> Finalisasi
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -1481,62 +2021,87 @@ function ClassReportRow({
         </td>
       </tr>
       <tr
-        className={`hidden transition hover:bg-slate-50 cursor-pointer md:table-row ${isExpanded ? 'bg-indigo-50/30' : ''}`}
+        className={`hidden transition hover:bg-[#FAF7F2] cursor-pointer md:table-row ${isExpanded ? "bg-[#FFF3EB]/30" : ""}`}
         onClick={onToggle}
       >
         <td className="px-5 py-4">
           <div className="flex items-center gap-3">
-            <ChevronRight className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+            <ChevronRight className={`w-4 h-4 shrink-0 text-[#57534E] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
             <div>
-              <div className="font-semibold text-slate-900">{row.class_name}</div>
-              <div className="text-slate-500 text-xs">{row.level}</div>
+              <div className="font-semibold text-[#1C1917]">{row.class_name}</div>
+              <div className="text-[#57534E] text-xs">{row.level}</div>
             </div>
           </div>
         </td>
-        <td className="px-5 py-4 text-center font-medium">
+        <td className="px-5 py-4 text-center font-mono font-medium tabular-nums">
           {row.total_students}
         </td>
         <td className="px-5 py-4 text-center">
-          <span className={`inline-flex items-center justify-center rounded-full px-2.5 py-0.5 text-xs font-medium ${row.ready_students === row.total_students && row.total_students > 0 ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+          <span className={`inline-flex items-center justify-center rounded-full px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums ${row.ready_students === row.total_students && row.total_students > 0 ? "bg-[#F0FDF4] text-[#166534] ring-1 ring-[#BBF7D0]" : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"}`}>
             {row.ready_students} / {row.total_students}
           </span>
         </td>
         <td className="px-5 py-4 text-center">
-          <span className={`inline-flex items-center justify-center rounded-full px-2.5 py-0.5 text-xs font-medium ${row.finalized_students === row.total_students && row.total_students > 0 ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-700"}`}>
+          <span className={`inline-flex items-center justify-center rounded-full px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums ${row.finalized_students === row.total_students && row.total_students > 0 ? "bg-[#FFF3EB] text-[#9A3412] ring-1 ring-[#FDBA74]" : "bg-[#FAF7F2] text-[#57534E] ring-1 ring-[#E7DFD3]"}`}>
             {row.finalized_students} / {row.total_students}
           </span>
         </td>
         <td className="px-5 py-4">
           <div className="flex items-center gap-2 justify-center">
-            <div className="w-16 h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-indigo-500 transition-all duration-500" style={{ width: `${row.completeness_pct}%` }}></div>
+            <div className="w-16 h-2 bg-[#F4EDE2] rounded-full overflow-hidden">
+              <div className="h-full bg-[#C2410C] transition-all duration-500" style={{ width: `${row.completeness_pct}%` }}></div>
             </div>
-            <span className="text-xs font-medium text-slate-700 block w-8 text-right">{row.completeness_pct}%</span>
+            <span className="font-mono text-xs font-medium text-[#1C1917] block w-8 text-right tabular-nums">{row.completeness_pct}%</span>
           </div>
         </td>
         <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
           {!isPortalUser && (
             <div className="flex justify-end gap-2 items-center">
-              <CategoryPrintSplitButton
-                compact
-                categories={classPrintCategories}
-                fullTitle="Cetak rapor lengkap kelas"
-                pendingKey={classPendingKey}
-                onPrintFull={() => classReportMutation.mutate(row.class_id)}
-                onPrintCategory={(categoryCode) =>
-                  classCategoryReportMutation.mutate({ categoryCode, targetId: row.class_id })
-                }
-              />
-              {canFinalize && row.ready_students > row.finalized_students && (
-                <button
-                  type="button"
-                  title="Finalisasi Semua yang Siap"
-                  disabled={finalizeClassReadyMutation.isPending && finalizeClassReadyMutation.variables === row.class_id}
-                  onClick={() => finalizeClassReadyMutation.mutate(row.class_id)}
-                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700 transition-colors disabled:opacity-50"
-                >
-                  <CheckCircleIcon className="w-4 h-4" />
-                </button>
+              {isSdSmpSma ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onOpenChecklist}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-[#9A3412]"
+                  >
+                    <ClipboardCheck className="size-3.5" />
+                    {canFinalize ? "Checklist & Finalisasi" : "Checklist"}
+                  </button>
+                  <button
+                    type="button"
+                    title={`Unduh PDF Rapor Kelas (${paperSize.toUpperCase()})`}
+                    disabled={classPendingKey !== null}
+                    onClick={() => classReportMutation.mutate(row.class_id)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412] disabled:opacity-50"
+                  >
+                    {classPendingKey === "full" ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+                    PDF ({paperSize.toUpperCase()})
+                  </button>
+                </>
+              ) : (
+                <>
+                  <CategoryPrintSplitButton
+                    compact
+                    categories={classPrintCategories}
+                    fullTitle="Cetak rapor lengkap kelas"
+                    pendingKey={classPendingKey}
+                    onPrintFull={() => classReportMutation.mutate(row.class_id)}
+                    onPrintCategory={(categoryCode) =>
+                      classCategoryReportMutation.mutate({ categoryCode, targetId: row.class_id })
+                    }
+                  />
+                  {canFinalize && row.ready_students > row.finalized_students && (
+                    <button
+                      type="button"
+                      title="Finalisasi Semua yang Siap"
+                      disabled={finalizeClassReadyMutation.isPending && finalizeClassReadyMutation.variables === row.class_id}
+                      onClick={() => finalizeClassReadyMutation.mutate(row.class_id)}
+                      className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-[#FFF3EB] text-[#C2410C] hover:bg-[#FFEDD5] hover:text-[#9A3412] transition-colors disabled:opacity-50"
+                    >
+                      <CheckCircleIcon className="w-4 h-4" />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -1544,7 +2109,7 @@ function ClassReportRow({
       </tr>
       {isExpanded && (
         <tr className="block md:table-row">
-          <td colSpan={6} className="block p-0 border-b border-slate-200 md:table-cell">
+          <td colSpan={6} className="block p-0 border-b border-[#E7DFD3] md:table-cell">
             <ClassStudentsList
               classId={row.class_id}
               academicYearValue={academicYearValue}
@@ -1552,7 +2117,14 @@ function ClassReportRow({
               categories={classPrintCategories}
               checklist={checklistQ.data}
               checklistPending={checklistQ.isPending}
-              refetchChecklist={() => { void checklistQ.refetch(); }}
+              isSdSmpSma={isSdSmpSma}
+              paperSize={paperSize}
+              canUnlock={canUnlock}
+              onOpenSnapshot={onOpenSnapshot}
+              refetchChecklist={() => {
+                void checklistQ.refetch();
+                onFinalized();
+              }}
             />
           </td>
         </tr>
@@ -1568,6 +2140,10 @@ function ClassStudentsList({
   categories,
   checklist,
   checklistPending,
+  isSdSmpSma,
+  paperSize,
+  canUnlock,
+  onOpenSnapshot,
   refetchChecklist,
 }: {
   classId: EntityId;
@@ -1576,6 +2152,10 @@ function ClassStudentsList({
   categories: readonly ReportPrintCategory[];
   checklist: ReportChecklist | undefined;
   checklistPending: boolean;
+  isSdSmpSma: boolean;
+  paperSize: ReportPaperSize;
+  canUnlock: boolean;
+  onOpenSnapshot: (studentId: EntityId, studentName: string) => void;
   refetchChecklist: () => void;
 }) {
   const { selectedSchoolId } = useSchool();
@@ -1606,10 +2186,18 @@ function ClassStudentsList({
 
   const studentReportMutation = useMutation({
     mutationFn: async (studentId: EntityId) => {
-      const res = await api.get(`/reports/students/${studentId}/pdf`, { params: { semester: semesterNumber, academic_year: academicYearValue }, responseType: "blob" });
+      const res = await api.get(`/reports/students/${studentId}/pdf`, {
+        params: {
+          semester: semesterNumber,
+          academic_year: academicYearValue,
+          ...(isSdSmpSma ? { paper: paperSize } : {}),
+        },
+        responseType: "blob",
+      });
       const st = students.find((s) => String(getEntityId(s)) === String(studentId));
       const stName = st?.nama || String(studentId);
-      await openPdfBlob(res.data, `Rapor_${stName}_S${semesterNumber}_${academicYearValue}.pdf`);
+      const suffix = isSdSmpSma ? `_${paperSize.toUpperCase()}` : "";
+      await openPdfBlob(res.data, `Rapor_${stName}_S${semesterNumber}_${academicYearValue}${suffix}.pdf`);
     },
     onSuccess: () => showToast("Berhasil membuka rapor siswa", "success"),
     onError: (e: unknown) => {
@@ -1680,88 +2268,35 @@ function ClassStudentsList({
     onError: () => showToast("Gagal membuka preview rapor siswa", "error"),
   });
 
-  const studentPAIMutation = useMutation({
-    mutationFn: async (studentId: EntityId) => {
-      const res = await api.get(`/pai/students/${studentId}/pdf`, { params: { semester: semesterNumber, academic_year: academicYearValue }, responseType: "blob" });
-      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
-      window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    },
-    onError: () => showToast("Nilai PAI siswa belum tersedia", "error"),
-  });
-
-  const studentPPRAMutation = useMutation({
-    mutationFn: async (studentId: EntityId) => {
-      const res = await api.get(`/ppra/students/${studentId}/pdf`, { params: { semester: semesterNumber, academic_year: academicYearValue }, responseType: "blob" });
-      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
-      window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    },
-    onError: () => showToast("Nilai PPRA siswa belum tersedia", "error"),
-  });
-
-  const studentMulokMutation = useMutation({
-    mutationFn: async (studentId: EntityId) => {
-      const res = await api.get(`/mulok/students/${studentId}/pdf`, { params: { semester: semesterNumber, academic_year: academicYearValue }, responseType: "blob" });
-      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
-      window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    },
-    onError: () => showToast("Nilai Muatan Lokal siswa belum tersedia", "error"),
-  });
-
-  const studentExtracurricularMutation = useMutation({
-    mutationFn: async (studentId: EntityId) => {
-      const res = await api.get(`/extracurricular/students/${studentId}/pdf`, { params: { semester: semesterNumber, academic_year: academicYearValue }, responseType: "blob" });
-      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
-      window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000);
-    },
-    onError: () => showToast("Nilai Ekstrakurikuler siswa belum tersedia", "error"),
-  });
-
-  const canUnlock = auth.getRole() === "super_admin" || auth.getRole() === "admin";
   const [unlockTarget, setUnlockTarget] = useState<{ studentId: EntityId; studentName: string } | null>(null);
-  const [unlockReason, setUnlockReason] = useState("");
-  const [unlockReasonError, setUnlockReasonError] = useState<string | null>(null);
 
-  const unlockMutation = useMutation({
-    mutationFn: async ({ studentId, reason }: { studentId: EntityId; reason: string }) => {
-      await api.post(
-        `/reports/students/${studentId}/unlock-finalized`,
-        { reason: reason.trim() },
-        { params: { semester: semesterNumber, academic_year: academicYearValue } },
-      );
-    },
-    onSuccess: () => {
-      showToast("Rapor berhasil dibuka untuk koreksi", "success");
-      setUnlockTarget(null);
-      setUnlockReason("");
-      setUnlockReasonError(null);
-      refetchChecklist();
-    },
-    onError: (e: unknown) => {
-      showToast(getErrorMessage(e, "Gagal membuka kunci rapor"), "error");
-    },
-  });
-
-  const openUnlockModal = (studentId: EntityId, studentName: string) => {
-    setUnlockTarget({ studentId, studentName });
-    setUnlockReason("");
-    setUnlockReasonError(null);
+  const openKurmerPrint = (studentId: EntityId) => {
+    const params = new URLSearchParams({
+      academic_year: academicYearValue,
+      semester: String(semesterNumber),
+      paper: paperSize,
+    });
+    if (isSuperAdmin && selectedSchoolId) {
+      params.set("school_id", selectedSchoolId);
+    }
+    window.open(`/print/report/${encodeURIComponent(String(studentId))}?${params.toString()}`, "_blank");
   };
 
   if (enrollmentsQ.isPending || studentsQ.isPending) {
     return (
-      <div className="space-y-2.5 bg-slate-50/50 p-3 sm:p-4" aria-busy="true" aria-label="Memuat daftar siswa">
+      <div className="space-y-2.5 bg-[#FAF7F2]/60 p-3 sm:p-4" aria-busy="true" aria-label="Memuat daftar siswa">
         {Array.from({ length: 4 }).map((_, idx) => (
-          <div key={idx} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+          <div key={idx} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7DFD3] bg-white p-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="size-6 animate-pulse rounded-full bg-slate-200" />
+              <div className="size-6 animate-pulse rounded-full bg-[#F4EDE2]" />
               <div className="space-y-1.5">
-                <div className="h-3.5 w-36 animate-pulse rounded bg-slate-200" />
-                <div className="h-3 w-24 animate-pulse rounded bg-slate-100" />
+                <div className="h-3.5 w-36 animate-pulse rounded bg-[#F4EDE2]" />
+                <div className="h-3 w-24 animate-pulse rounded bg-[#FAF7F2]" />
               </div>
             </div>
             <div className="flex gap-2">
-              <div className="h-9 w-20 animate-pulse rounded-lg bg-emerald-100/60" />
-              <div className="h-9 w-24 animate-pulse rounded-lg bg-indigo-100/60" />
+              <div className="h-9 w-20 animate-pulse rounded-lg bg-[#FFF3EB]" />
+              <div className="h-9 w-24 animate-pulse rounded-lg bg-[#F4EDE2]" />
             </div>
           </div>
         ))}
@@ -1782,11 +2317,11 @@ function ClassStudentsList({
   }).filter((x): x is { enrollment: { id?: EntityId; student_id: EntityId; class_id: EntityId }; student: ReportStudent } => Boolean(x.student));
 
   if (enrolledStudents.length === 0) {
-    return <div className="p-6 text-center text-sm font-medium text-slate-500 bg-slate-50/50">Tidak ada siswa yang aktif di kelas ini pada term ini.</div>;
+    return <div className="p-6 text-center text-sm font-medium text-[#57534E] bg-[#FAF7F2]/60">Tidak ada siswa yang aktif di kelas ini pada term ini.</div>;
   }
 
   return (
-    <div className="bg-slate-50/50 border-t-2 border-indigo-100/50 p-2.5 sm:p-4">
+    <div className="bg-[#FAF7F2]/60 border-t border-[#E7DFD3] p-2.5 sm:p-4">
       {/* Kartu siswa mobile (< md): tanpa scroll horizontal */}
       <ul className="space-y-2.5 md:hidden">
         {enrolledStudents.map((row, idx) => {
@@ -1801,128 +2336,63 @@ function ClassStudentsList({
           const item = checklistByStudent.get(String(studentId));
           const previewPending = studentPreviewMutation.isPending && studentPreviewMutation.variables === studentId;
           const wordPending = studentWordMutation.isPending && studentWordMutation.variables === studentId;
-          const unlockPending = unlockMutation.isPending && unlockMutation.variables?.studentId === studentId;
           return (
-            <li key={String(studentId)} className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+            <li key={String(studentId)} className="rounded-xl border border-[#E7DFD3] bg-white p-3 shadow-xs">
               <div className="flex items-start gap-2.5">
-                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">{idx + 1}</span>
+                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#FAF7F2] font-mono text-xs font-bold text-[#57534E] ring-1 ring-[#E7DFD3] tabular-nums">{idx + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="break-words font-semibold leading-snug text-slate-900">{row.student.nama}</div>
-                  <div className="text-xs text-slate-500">NISN: {row.student.nisn || "-"}</div>
+                  <div className="break-words font-semibold leading-snug text-[#1C1917]">{row.student.nama}</div>
+                  <div className="font-mono text-xs text-[#57534E] tabular-nums">NISN: {row.student.nisn || "-"}</div>
                 </div>
               </div>
               <div className="mt-2">
                 {checklistPending ? (
-                  <span className="inline-block h-5 w-24 animate-pulse rounded-full bg-slate-100" aria-label="Memuat checklist" />
+                  <span className="inline-block h-5 w-24 animate-pulse rounded-full bg-[#F4EDE2]" aria-label="Memuat checklist" />
                 ) : !item ? (
-                  <span className="text-xs text-slate-400">-</span>
+                  <span className="text-xs text-[#57534E]">-</span>
                 ) : item.complete ? (
-                  <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Lengkap</span>
+                  <span className="inline-flex rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-xs font-semibold text-[#166534] ring-1 ring-[#BBF7D0]">Lengkap</span>
                 ) : (
                   <span className="inline-flex rounded-xl bg-rose-50 px-2.5 py-1 text-xs font-medium leading-snug text-rose-700">Kurang: {item.missing.join(", ")}</span>
                 )}
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  title="Preview Rapor Siswa"
-                  disabled={previewPending}
-                  onClick={() => studentPreviewMutation.mutate(studentId)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
-                >
-                  {previewPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <PrinterIcon className="h-3.5 w-3.5" />}
-                  Preview
-                </button>
-                <CategoryPrintSplitButton
-                  categories={categories}
-                  pendingKey={studentPendingKey}
-                  onPrintFull={() => studentReportMutation.mutate(studentId)}
-                  onPrintCategory={(categoryCode) =>
-                    studentCategoryReportMutation.mutate({ categoryCode, targetId: studentId })
-                  }
-                />
-                <button
-                  type="button"
-                  title="Unduh Rapor Word (.docx)"
-                  disabled={wordPending}
-                  onClick={() => studentWordMutation.mutate(studentId)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50"
-                >
-                  {wordPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />}
-                  Word
-                </button>
-                {canUnlock && (
-                  <button
-                    type="button"
-                    title="Buka kunci rapor final"
-                    disabled={unlockPending}
-                    onClick={() => openUnlockModal(studentId, row.student.nama || "Siswa")}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
-                  >
-                    {unlockPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <CheckCircleIcon className="h-3.5 w-3.5" />}
-                    Buka Kunci
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="ml-0 hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:ml-8 md:block">
-        <table className="w-full text-sm text-left text-slate-600">
-          <thead className="bg-slate-50 border-b border-slate-200">
-            <tr>
-              <th className="px-4 py-3 font-semibold text-slate-700 w-16 text-center">No</th>
-              <th className="px-4 py-3 font-semibold text-slate-700">Nama Siswa</th>
-              <th className="px-4 py-3 font-semibold text-slate-700">NISN</th>
-              <th className="px-4 py-3 font-semibold text-slate-700">Checklist</th>
-              <th className="px-4 py-3 font-semibold text-slate-700 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {enrolledStudents.map((row, idx) => {
-              const studentId = getEntityId(row.student);
-              const categoryVars = studentCategoryReportMutation.isPending ? studentCategoryReportMutation.variables : undefined;
-              const studentPendingKey: string | null =
-                categoryVars && categoryVars.targetId === studentId
-                  ? categoryVars.categoryCode
-                  : studentReportMutation.isPending && studentReportMutation.variables === studentId
-                    ? "full"
-                    : null;
-              const previewPending = studentPreviewMutation.isPending && studentPreviewMutation.variables === studentId;
-              const wordPending = studentWordMutation.isPending && studentWordMutation.variables === studentId;
-              const unlockPending = unlockMutation.isPending && unlockMutation.variables?.studentId === studentId;
-              return (
-              <tr key={String(studentId)} className="hover:bg-slate-50/80 transition-colors">
-                <td className="px-4 py-3 text-center text-slate-500">{idx + 1}</td>
-                <td className="px-4 py-3 font-medium text-slate-900">{row.student.nama}</td>
-                <td className="px-4 py-3 text-slate-500">{row.student.nisn || "-"}</td>
-                <td className="px-4 py-3">
-                  {(() => {
-                    const item = checklistByStudent.get(String(studentId));
-                    if (checklistPending) return <span className="inline-block h-5 w-24 animate-pulse rounded-full bg-slate-100" aria-label="Memuat checklist" />;
-                    if (!item) return <span className="text-xs text-slate-400">-</span>;
-                    return item.complete ? (
-                      <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Lengkap</span>
-                    ) : (
-                      <span className="text-xs font-medium text-rose-700">Kurang: {item.missing.join(", ")}</span>
-                    );
-                  })()}
-                </td>
-                <td className="px-4 py-2 text-right">
-                  {/* Tombol cetak rapor kategori per-siswa disembunyikan
-                  <button type="button" title="Cetak Rapor PPRA" onClick={() => studentPPRAMutation.mutate(getEntityId(row.student))} disabled={studentPPRAMutation.isPending && studentPPRAMutation.variables === getEntityId(row.student)} className="mr-2 inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50">{studentPPRAMutation.isPending && studentPPRAMutation.variables === getEntityId(row.student) ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />} Rapor PPRA</button>
-                  <button type="button" title="Cetak Rapor Muatan Lokal" onClick={() => studentMulokMutation.mutate(getEntityId(row.student))} disabled={studentMulokMutation.isPending && studentMulokMutation.variables === getEntityId(row.student)} className="mr-2 inline-flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 transition-colors hover:bg-orange-100 disabled:opacity-50">{studentMulokMutation.isPending && studentMulokMutation.variables === getEntityId(row.student) ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />} Rapor Mulok</button>
-                  <button type="button" title="Cetak Rapor Ekstrakurikuler" onClick={() => studentExtracurricularMutation.mutate(getEntityId(row.student))} disabled={studentExtracurricularMutation.isPending && studentExtracurricularMutation.variables === getEntityId(row.student)} className="mr-2 inline-flex items-center gap-1.5 rounded-lg bg-fuchsia-50 px-3 py-1.5 text-xs font-semibold text-fuchsia-700 transition-colors hover:bg-fuchsia-100 disabled:opacity-50">{studentExtracurricularMutation.isPending && studentExtracurricularMutation.variables === getEntityId(row.student) ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />} Rapor Ekstra</button>
-                  <button type="button" title="Cetak Rapor PAI" onClick={() => studentPAIMutation.mutate(getEntityId(row.student))} disabled={studentPAIMutation.isPending && studentPAIMutation.variables === getEntityId(row.student)} className="mr-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50">{studentPAIMutation.isPending && studentPAIMutation.variables === getEntityId(row.student) ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />} Rapor PAI</button>
-                  */}
-                  <div className="inline-flex items-center justify-end gap-2">
+                {isSdSmpSma ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSnapshot(studentId, row.student.nama || "Siswa")}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+                    >
+                      <Eye className="size-3.5" />
+                      Lihat Rapor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openKurmerPrint(studentId)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#FFF3EB]"
+                    >
+                      <PrinterIcon className="size-3.5" />
+                      Cetak ({paperSize.toUpperCase()})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={studentPendingKey === "full"}
+                      onClick={() => studentReportMutation.mutate(studentId)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF7F2] disabled:opacity-50"
+                    >
+                      {studentPendingKey === "full" ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+                      PDF
+                    </button>
+                  </>
+                ) : (
+                  <>
                     <button
                       type="button"
                       title="Preview Rapor Siswa"
                       disabled={previewPending}
                       onClick={() => studentPreviewMutation.mutate(studentId)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#FFF3EB] px-3 py-1.5 text-xs font-semibold text-[#9A3412] transition-colors hover:bg-[#FFEDD5] disabled:opacity-50"
                     >
                       {previewPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <PrinterIcon className="h-3.5 w-3.5" />}
                       Preview
@@ -1940,20 +2410,142 @@ function ClassStudentsList({
                       title="Unduh Rapor Word (.docx)"
                       disabled={wordPending}
                       onClick={() => studentWordMutation.mutate(studentId)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50"
                     >
                       {wordPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />}
                       Word
                     </button>
+                  </>
+                )}
+                {canUnlock && (
+                  <button
+                    type="button"
+                    title="Buka kunci rapor final"
+                    onClick={() => setUnlockTarget({ studentId, studentName: row.student.nama || "Siswa" })}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
+                  >
+                    <LockOpen className="size-3.5" />
+                    Buka Kunci
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="ml-0 hidden overflow-x-auto rounded-xl border border-[#E7DFD3] bg-white shadow-xs md:ml-8 md:block">
+        <table className="w-full text-sm text-left text-[#57534E]">
+          <thead className="bg-[#FAF7F2] border-b border-[#E7DFD3]">
+            <tr>
+              <th className="px-4 py-3 font-semibold text-[#57534E] w-16 text-center">No</th>
+              <th className="px-4 py-3 font-semibold text-[#57534E]">Nama Siswa</th>
+              <th className="px-4 py-3 font-semibold text-[#57534E]">NISN</th>
+              <th className="px-4 py-3 font-semibold text-[#57534E]">Checklist</th>
+              <th className="px-4 py-3 font-semibold text-[#57534E] text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#F4EDE2]">
+            {enrolledStudents.map((row, idx) => {
+              const studentId = getEntityId(row.student);
+              const categoryVars = studentCategoryReportMutation.isPending ? studentCategoryReportMutation.variables : undefined;
+              const studentPendingKey: string | null =
+                categoryVars && categoryVars.targetId === studentId
+                  ? categoryVars.categoryCode
+                  : studentReportMutation.isPending && studentReportMutation.variables === studentId
+                    ? "full"
+                    : null;
+              const previewPending = studentPreviewMutation.isPending && studentPreviewMutation.variables === studentId;
+              const wordPending = studentWordMutation.isPending && studentWordMutation.variables === studentId;
+              return (
+              <tr key={String(studentId)} className="hover:bg-[#FAF7F2]/70 transition-colors">
+                <td className="px-4 py-3 text-center font-mono text-[#57534E] tabular-nums">{idx + 1}</td>
+                <td className="px-4 py-3 font-medium text-[#1C1917]">{row.student.nama}</td>
+                <td className="px-4 py-3 font-mono text-[#57534E] tabular-nums">{row.student.nisn || "-"}</td>
+                <td className="px-4 py-3">
+                  {(() => {
+                    const item = checklistByStudent.get(String(studentId));
+                    if (checklistPending) return <span className="inline-block h-5 w-24 animate-pulse rounded-full bg-[#F4EDE2]" aria-label="Memuat checklist" />;
+                    if (!item) return <span className="text-xs text-[#57534E]">-</span>;
+                    return item.complete ? (
+                      <span className="inline-flex rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-xs font-semibold text-[#166534] ring-1 ring-[#BBF7D0]">Lengkap</span>
+                    ) : (
+                      <span className="text-xs font-medium text-rose-700">Kurang: {item.missing.join(", ")}</span>
+                    );
+                  })()}
+                </td>
+                <td className="px-4 py-2 text-right">
+                  <div className="inline-flex items-center justify-end gap-2">
+                    {isSdSmpSma ? (
+                      <>
+                        <button
+                          type="button"
+                          title="Lihat Pratinjau Rapor Kurikulum Merdeka"
+                          onClick={() => onOpenSnapshot(studentId, row.student.nama || "Siswa")}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+                        >
+                          <Eye className="size-3.5" />
+                          Lihat Rapor
+                        </button>
+                        <button
+                          type="button"
+                          title={`Cetak HTML (${paperSize.toUpperCase()})`}
+                          onClick={() => openKurmerPrint(studentId)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412]"
+                        >
+                          <PrinterIcon className="size-3.5" />
+                          Cetak
+                        </button>
+                        <button
+                          type="button"
+                          title={`Unduh PDF (${paperSize.toUpperCase()})`}
+                          disabled={studentPendingKey === "full"}
+                          onClick={() => studentReportMutation.mutate(studentId)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:bg-[#FAF7F2] disabled:opacity-50"
+                        >
+                          {studentPendingKey === "full" ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+                          PDF ({paperSize.toUpperCase()})
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          title="Preview Rapor Siswa"
+                          disabled={previewPending}
+                          onClick={() => studentPreviewMutation.mutate(studentId)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFF3EB] px-3 py-1.5 text-xs font-semibold text-[#9A3412] transition-colors hover:bg-[#FFEDD5] disabled:opacity-50"
+                        >
+                          {previewPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <PrinterIcon className="h-3.5 w-3.5" />}
+                          Preview
+                        </button>
+                        <CategoryPrintSplitButton
+                          categories={categories}
+                          pendingKey={studentPendingKey}
+                          onPrintFull={() => studentReportMutation.mutate(studentId)}
+                          onPrintCategory={(categoryCode) =>
+                            studentCategoryReportMutation.mutate({ categoryCode, targetId: studentId })
+                          }
+                        />
+                        <button
+                          type="button"
+                          title="Unduh Rapor Word (.docx)"
+                          disabled={wordPending}
+                          onClick={() => studentWordMutation.mutate(studentId)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 disabled:opacity-50"
+                        >
+                          {wordPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <FileTextIcon className="h-3.5 w-3.5" />}
+                          Word
+                        </button>
+                      </>
+                    )}
                     {canUnlock && (
                       <button
                         type="button"
-                        title="Buka kunci rapor final"
-                        disabled={unlockPending}
-                        onClick={() => openUnlockModal(studentId, row.student.nama || "Siswa")}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
+                        title="Buka kunci rapor final (Admin)"
+                        onClick={() => setUnlockTarget({ studentId, studentName: row.student.nama || "Siswa" })}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100"
                       >
-                        {unlockPending ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <CheckCircleIcon className="h-3.5 w-3.5" />}
+                        <LockOpen className="size-3.5" />
                         Buka Kunci
                       </button>
                     )}
@@ -1966,76 +2558,20 @@ function ClassStudentsList({
         </table>
       </div>
 
-      <Modal
-        open={Boolean(unlockTarget)}
-        title="Buka Kunci Rapor Final"
-        onClose={() => {
-          if (!unlockMutation.isPending) {
+      {canUnlock && (
+        <UnlockReportModal
+          open={Boolean(unlockTarget)}
+          studentId={unlockTarget?.studentId ?? null}
+          studentName={unlockTarget?.studentName ?? ""}
+          academicYear={academicYearValue}
+          semester={semesterNumber}
+          onClose={() => setUnlockTarget(null)}
+          onUnlocked={() => {
             setUnlockTarget(null);
-            setUnlockReason("");
-            setUnlockReasonError(null);
-          }
-        }}
-      >
-        {unlockTarget && (
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!unlockReason.trim()) {
-                setUnlockReasonError("Alasan buka kunci wajib diisi.");
-                return;
-              }
-              setUnlockReasonError(null);
-              unlockMutation.mutate({ studentId: unlockTarget.studentId, reason: unlockReason.trim() });
-            }}
-          >
-            <p className="text-sm text-slate-600">
-              Membuka kunci rapor final untuk siswa <span className="font-semibold text-slate-900">{unlockTarget.studentName}</span> agar dapat dikoreksi kembali.
-            </p>
-            <FormField
-              label="Alasan Buka Kunci"
-              required
-              error={unlockReasonError}
-              help="Catatan ini akan direkam dalam riwayat audit sekolah."
-            >
-              <textarea
-                rows={3}
-                value={unlockReason}
-                disabled={unlockMutation.isPending}
-                onChange={(event) => {
-                  setUnlockReason(event.target.value);
-                  if (unlockReasonError) setUnlockReasonError(null);
-                }}
-                placeholder="Contoh: Perbaikan nilai indikator atau catatan wali kelas"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:bg-slate-100"
-              />
-            </FormField>
-            <div className="modal-footer flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={unlockMutation.isPending}
-                onClick={() => {
-                  setUnlockTarget(null);
-                  setUnlockReason("");
-                  setUnlockReasonError(null);
-                }}
-                className="min-h-11 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition duration-150 hover:bg-slate-50 disabled:opacity-60"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={unlockMutation.isPending}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition duration-150 hover:bg-rose-700 disabled:opacity-60"
-              >
-                {unlockMutation.isPending ? <Loader2Icon className="size-4 animate-spin" /> : <CheckCircleIcon className="size-4" />}
-                {unlockMutation.isPending ? "Membuka Kunci..." : "Buka Kunci Rapor"}
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+            refetchChecklist();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -2083,7 +2619,7 @@ function ClassStudentsMasterList({ classId, semesterNumber, academicYearValue }:
     return (
       <div className="space-y-2.5 bg-slate-50/50 p-3 sm:p-4" aria-busy="true" aria-label="Memuat daftar siswa">
         {Array.from({ length: 4 }).map((_, idx) => (
-          <div key={idx} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+          <div key={idx} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7DFD3] bg-white p-3.5">
             <div className="flex items-center gap-2.5">
               <div className="size-6 animate-pulse rounded-full bg-slate-200" />
               <div className="space-y-1.5">
@@ -2092,7 +2628,7 @@ function ClassStudentsMasterList({ classId, semesterNumber, academicYearValue }:
               </div>
             </div>
             <div className="flex gap-2">
-              <div className="h-9 w-28 animate-pulse rounded-lg bg-emerald-100/60" />
+              <div className="h-9 w-28 animate-pulse rounded-lg bg-[#FFF3EB]" />
               <div className="h-9 w-16 animate-pulse rounded-lg bg-indigo-100/60" />
             </div>
           </div>
@@ -2117,7 +2653,7 @@ function ClassStudentsMasterList({ classId, semesterNumber, academicYearValue }:
           const htmlPending = coverMutation.isPending && coverMutation.variables === sid;
           const pdfPending = coverPdfMutation.isPending && coverPdfMutation.variables === sid;
           return (
-            <li key={String(sid)} className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+            <li key={String(sid)} className="rounded-xl border border-[#E7DFD3] bg-white p-3 shadow-xs">
               <div className="flex items-start gap-2.5">
                 <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">{idx + 1}</span>
                 <div className="min-w-0 flex-1">
@@ -2131,7 +2667,7 @@ function ClassStudentsMasterList({ classId, semesterNumber, academicYearValue }:
                   title="Cetak Sampul & Biodata (layout baku + watermark kelas)"
                   disabled={htmlPending}
                   onClick={() => coverMutation.mutate(sid)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[#FFF3EB] px-3 py-1.5 text-xs font-semibold text-[#9A3412] transition-colors hover:bg-[#FFEDD5] disabled:opacity-50"
                 >
                   {htmlPending ? <Loader2Icon className="w-3.5 h-3.5 animate-spin" /> : <PrinterIcon className="w-3.5 h-3.5" />}
                   Cetak Sampul
@@ -2151,7 +2687,7 @@ function ClassStudentsMasterList({ classId, semesterNumber, academicYearValue }:
           );
         })}
       </ul>
-      <div className="ml-0 hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:ml-8 md:block">
+      <div className="ml-0 hidden overflow-x-auto rounded-xl border border-[#E7DFD3] bg-white shadow-sm md:ml-8 md:block">
         <table className="w-full text-sm text-left text-slate-600">
           <thead className="bg-slate-50 border-b border-slate-200">
             <tr>
@@ -2178,7 +2714,7 @@ function ClassStudentsMasterList({ classId, semesterNumber, academicYearValue }:
                         title="Cetak Sampul & Biodata (layout baku + watermark kelas)"
                         disabled={htmlPending}
                         onClick={() => coverMutation.mutate(sid)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold transition-colors text-xs disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFF3EB] text-[#9A3412] hover:bg-[#FFEDD5] font-semibold transition-colors text-xs disabled:opacity-50"
                       >
                         {htmlPending ? <Loader2Icon className="w-3.5 h-3.5 animate-spin" /> : <PrinterIcon className="w-3.5 h-3.5" />}
                         Cetak Sampul
