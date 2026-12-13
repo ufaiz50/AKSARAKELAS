@@ -429,6 +429,17 @@ func GradebookDescriptionRateLimiter(store *RateLimitStore) gin.HandlerFunc {
 	return WindowRateLimiter(store, "gradebook_desc_gen", 10, time.Minute, UserOrIPKey)
 }
 
+// ExportJobRateLimiter builds a per-user limiter (10 req/min/user)
+// for bulk report ZIP and leger Excel background export enqueue endpoints (F4-SEC-05).
+func ExportJobRateLimiter(store *RateLimitStore) gin.HandlerFunc {
+	return WindowRateLimiter(store, "export_job", 10, time.Minute, UserOrIPKey)
+}
+
+// PaymentWebhookRateLimiter limits public payment gateway webhooks to 60 req/min/IP.
+func PaymentWebhookRateLimiter(store *RateLimitStore) gin.HandlerFunc {
+	return WindowRateLimiter(store, "payment_webhook", 60, time.Minute, nil)
+}
+
 // RateLimiter preserves backward compatibility with token-bucket rate limiting while returning JSON 429 + Retry-After.
 func RateLimiter(r rate.Limit, b int) gin.HandlerFunc {
 	type clientLimiter struct {

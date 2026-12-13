@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -286,6 +287,22 @@ func (r *lmsAssignmentRepository) CreateAssignment(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create assignment"})
 		return
 	}
+
+	if asgn.Status == models.LMSAssignmentStatusPublished {
+		NotifyClassLearnersAndParents(ctxDB, ta.SchoolID, ta.ClassID, true, NotificationPayload{
+			Category:   models.NotificationCategoryAssignmentPublished,
+			Title:      "Tugas baru: " + asgn.Title,
+			Body:       "Tugas baru telah dipublikasikan di kelas Anda.",
+			EntityType: "lms_assignment",
+			EntityID:   asgn.ID,
+			ActionURL:  "/kelas/" + ta.ID + "?tab=assignments",
+			Metadata: map[string]any{
+				"teaching_assignment_id": ta.ID,
+				"assignment_id":          asgn.ID,
+			},
+		})
+	}
+
 	c.JSON(http.StatusCreated, gin.H{"data": asgn})
 }
 
@@ -405,6 +422,7 @@ func (r *lmsAssignmentRepository) UpdateAssignment(c *gin.Context) {
 		return
 	}
 	ctxDB := requestDB(r.DB, c)
+	prevStatus := asgn.Status
 
 	var req updateLMSAssignmentRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -530,6 +548,25 @@ func (r *lmsAssignmentRepository) UpdateAssignment(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update assignment"})
 		return
 	}
+
+	if prevStatus != models.LMSAssignmentStatusPublished && asgn.Status == models.LMSAssignmentStatusPublished {
+		var ta models.TeachingAssignment
+		if err := ctxDB.Where("id = ? AND school_id = ?", asgn.TeachingAssignmentID, asgn.SchoolID).First(&ta).Error(); err == nil {
+			NotifyClassLearnersAndParents(ctxDB, ta.SchoolID, ta.ClassID, true, NotificationPayload{
+				Category:   models.NotificationCategoryAssignmentPublished,
+				Title:      "Tugas baru: " + asgn.Title,
+				Body:       "Tugas baru telah dipublikasikan di kelas Anda.",
+				EntityType: "lms_assignment",
+				EntityID:   asgn.ID,
+				ActionURL:  "/kelas/" + ta.ID + "?tab=assignments",
+				Metadata: map[string]any{
+					"teaching_assignment_id": ta.ID,
+					"assignment_id":          asgn.ID,
+				},
+			})
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{"data": asgn})
 }
 
@@ -1018,6 +1055,30 @@ func (r *lmsAssignmentRepository) GradeSubmission(c *gin.Context) {
 	sub.Feedback = cleanFeedback
 	sub.GradedBy = gradedBy
 	sub.GradedAt = &now
+
+	if nextStatus == models.LMSSubmissionStatusGraded {
+		bodyText := "Tugas " + asgn.Title + " telah dinilai."
+		meta := map[string]any{
+			"assignment_id":          asgn.ID,
+			"submission_id":          sub.ID,
+			"teaching_assignment_id": asgn.TeachingAssignmentID,
+			"student_id":             sub.StudentID,
+		}
+		if req.Score != nil {
+			bodyText = fmt.Sprintf("Tugas %s telah dinilai dengan skor %.2f/%.0f.", asgn.Title, *req.Score, asgn.MaxScore)
+			meta["score"] = *req.Score
+			meta["max_score"] = asgn.MaxScore
+		}
+		NotifyStudentAndParents(ctxDB, sub.SchoolID, sub.StudentID, true, NotificationPayload{
+			Category:   models.NotificationCategoryAssignmentGraded,
+			Title:      "Tugas dinilai: " + asgn.Title,
+			Body:       bodyText,
+			EntityType: "lms_assignment_submission",
+			EntityID:   sub.ID,
+			ActionURL:  "/kelas/" + asgn.TeachingAssignmentID + "?tab=assignments",
+			Metadata:   meta,
+		})
+	}
 
 	c.JSON(http.StatusOK, gin.H{"data": sub})
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"golang-rest-api-template/pkg/auth"
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/models"
 
@@ -17,7 +18,8 @@ import (
 )
 
 type dashboardRepository struct {
-	DB database.Database
+	DB    database.Database
+	Cache *cache.TenantCache
 }
 
 func NewDashboardRepository(db database.Database) *dashboardRepository {
@@ -253,10 +255,16 @@ func (r *dashboardRepository) Summary(c *gin.Context) {
 		return
 	}
 
+	cacheSchoolID := ""
+	if schoolID != nil {
+		cacheSchoolID = strings.TrimSpace(*schoolID)
+	}
+	cacheSubkey := ""
+
 	var classes []models.Class
 	classQuery := ctxDB.Model(&models.Class{}).Preload("HomeroomTeacher", selectDashboardTeacherSummary).Order("created_at asc")
-	if schoolID != nil && strings.TrimSpace(*schoolID) != "" {
-		classQuery = classQuery.Where("school_id = ?", strings.TrimSpace(*schoolID))
+	if cacheSchoolID != "" {
+		classQuery = classQuery.Where("school_id = ?", cacheSchoolID)
 	}
 
 	if isTeacher {
@@ -269,14 +277,25 @@ func (r *dashboardRepository) Summary(c *gin.Context) {
 		}
 		var teacher models.User
 		tq := ctxDB.Model(&models.User{}).Select("id, username, nama_lengkap, school_id").Where("LOWER(username) = LOWER(?)", usernameStr)
-		if schoolID != nil && strings.TrimSpace(*schoolID) != "" {
-			tq = tq.Where("school_id = ?", strings.TrimSpace(*schoolID))
+		if cacheSchoolID != "" {
+			tq = tq.Where("school_id = ?", cacheSchoolID)
 		}
 		if err := tq.First(&teacher).Error; err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "teacher account not found"})
 			return
 		}
 		classQuery = classQuery.Where("homeroom_teacher_id = ?", teacher.ID)
+		cacheSubkey = fmt.Sprintf("teacher:%s:%s:%d", teacher.ID, academicYear, semester)
+	} else {
+		cacheSubkey = fmt.Sprintf("admin:%s:%d", academicYear, semester)
+	}
+
+	if r.Cache != nil && cacheSchoolID != "" && cacheSubkey != "" {
+		var cached dashboardSummaryResponse
+		if r.Cache.GetJSON(c.Request.Context(), cacheSchoolID, cache.NamespaceDashboard, cacheSubkey, &cached) {
+			c.JSON(http.StatusOK, gin.H{"data": cached})
+			return
+		}
 	}
 
 	if err := classQuery.Find(&classes).Error; err != nil {
@@ -847,6 +866,9 @@ func (r *dashboardRepository) Summary(c *gin.Context) {
 			Reminders:           []dashboardReminder{},
 			Recommendations:     buildTeacherRecommendations(teacherKPIs),
 		}
+		if r.Cache != nil && cacheSchoolID != "" && cacheSubkey != "" {
+			_ = r.Cache.SetJSON(c.Request.Context(), cacheSchoolID, cache.NamespaceDashboard, cacheSubkey, resp, 60*time.Second)
+		}
 		c.JSON(http.StatusOK, gin.H{"data": resp})
 		return
 	}
@@ -934,6 +956,10 @@ func (r *dashboardRepository) Summary(c *gin.Context) {
 		StudentsChecklist:   studentsChecklist,
 		Reminders:           reminders,
 		Recommendations:     buildAdminRecommendations(totals, classCompleteness, hasSchoolContext, profileStatus),
+	}
+
+	if r.Cache != nil && cacheSchoolID != "" && cacheSubkey != "" {
+		_ = r.Cache.SetJSON(c.Request.Context(), cacheSchoolID, cache.NamespaceDashboard, cacheSubkey, resp, 60*time.Second)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"data": resp})

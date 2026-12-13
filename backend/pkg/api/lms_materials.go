@@ -297,6 +297,21 @@ func (r *lmsMaterialRepository) CreateMaterial(c *gin.Context) {
 		return
 	}
 
+	if mat.Status == models.LMSMaterialStatusPublished {
+		NotifyClassLearnersAndParents(ctxDB, ta.SchoolID, ta.ClassID, false, NotificationPayload{
+			Category:   models.NotificationCategoryMaterialPublished,
+			Title:      "Materi baru: " + mat.Title,
+			Body:       "Guru telah mempublikasikan materi pembelajaran baru.",
+			EntityType: "lms_material",
+			EntityID:   mat.ID,
+			ActionURL:  "/kelas/" + ta.ID + "?tab=materials",
+			Metadata: map[string]any{
+				"teaching_assignment_id": ta.ID,
+				"material_id":            mat.ID,
+			},
+		})
+	}
+
 	c.JSON(http.StatusCreated, gin.H{"data": mat})
 }
 
@@ -382,12 +397,13 @@ func (r *lmsMaterialRepository) UpdateMaterial(c *gin.Context) {
 		return
 	}
 
-	allowed, _, err := CanManageTeachingAssignment(ctxDB, actor, mat.TeachingAssignmentID)
-	if err != nil || !allowed {
+	allowed, ta, err := CanManageTeachingAssignment(ctxDB, actor, mat.TeachingAssignmentID)
+	if err != nil || !allowed || ta == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "material not found"})
 		return
 	}
 
+	prevStatus := mat.Status
 	var req updateLMSMaterialRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -495,6 +511,21 @@ func (r *lmsMaterialRepository) UpdateMaterial(c *gin.Context) {
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update material"})
 		return
+	}
+
+	if prevStatus != models.LMSMaterialStatusPublished && mat.Status == models.LMSMaterialStatusPublished {
+		NotifyClassLearnersAndParents(ctxDB, ta.SchoolID, ta.ClassID, false, NotificationPayload{
+			Category:   models.NotificationCategoryMaterialPublished,
+			Title:      "Materi baru: " + mat.Title,
+			Body:       "Guru telah mempublikasikan materi pembelajaran baru.",
+			EntityType: "lms_material",
+			EntityID:   mat.ID,
+			ActionURL:  "/kelas/" + ta.ID + "?tab=materials",
+			Metadata: map[string]any{
+				"teaching_assignment_id": ta.ID,
+				"material_id":            mat.ID,
+			},
+		})
 	}
 
 	c.JSON(http.StatusOK, gin.H{"data": mat})

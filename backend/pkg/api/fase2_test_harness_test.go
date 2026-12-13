@@ -577,6 +577,18 @@ type fase2TestEnv struct {
 	IDs    map[string]string
 }
 
+var (
+	fase2TestPwHashOnce sync.Once
+	fase2TestPwHash     string
+)
+
+func cachedFase2TestPasswordHash() string {
+	fase2TestPwHashOnce.Do(func() {
+		fase2TestPwHash, _ = auth.HashPassword("Password123!")
+	})
+	return fase2TestPwHash
+}
+
 func setupFase2TestEnv(t *testing.T) *fase2TestEnv {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -627,7 +639,7 @@ func setupFase2TestEnv(t *testing.T) *fase2TestEnv {
 		"adminB":    uuid.NewString(),
 	}
 
-	pwHash, _ := auth.HashPassword("Password123!")
+	pwHash := cachedFase2TestPasswordHash()
 
 	store.seedRow("schools", map[string]driver.Value{
 		"id": ids["schoolA"], "name": "SMP Negeri 1 Aksara", "code": "SMPN1", "jenjang": "SMP",

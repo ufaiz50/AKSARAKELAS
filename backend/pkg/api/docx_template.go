@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/models"
 	"io"
@@ -25,7 +26,8 @@ import (
 // ─────────────────────────────────────────────────────────────────────────────
 
 type docxTemplateRepository struct {
-	DB database.Database
+	DB    database.Database
+	Cache *cache.TenantCache
 }
 
 func NewDocxTemplateRepository(db database.Database) *docxTemplateRepository {
@@ -196,6 +198,10 @@ func (r *docxTemplateRepository) UploadCoverTemplate(c *gin.Context) {
 		return
 	}
 
+	if r.Cache != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceSchoolProfile)
+	}
+
 	if placeholders == nil {
 		placeholders = []string{}
 	}
@@ -277,6 +283,10 @@ func (r *docxTemplateRepository) DeleteCoverTemplate(c *gin.Context) {
 	}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menghapus template"})
 		return
+	}
+
+	if r.Cache != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceSchoolProfile)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Template Word berhasil dihapus"})

@@ -6,15 +6,19 @@ import {
   Ban,
   CalendarPlus,
   CheckCircle2,
+  CreditCard,
   Download,
   FileText,
+  QrCode,
   Receipt,
   X,
 } from "lucide-react";
 import { api } from "@/lib/api/client";
+import { auth } from "@/lib/auth";
 import { Modal } from "@/components/ui/modal";
 import { FieldError } from "@/components/ui/form-field";
 import { useToast } from "@/components/ui/toast-provider";
+import { PaymentCheckoutModal } from "@/components/subscriptions/payment-checkout-modal";
 import type { EntityId } from "@/types/api";
 import type {
   MarkInvoicePaidPayload,
@@ -66,14 +70,20 @@ export function SchoolInvoicesModal({
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
   const [downloadingId, setDownloadingId] = useState<EntityId | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutInvoice, setCheckoutInvoice] = useState<SubscriptionInvoice | null>(null);
 
-  // Inline action panels for unpaid invoices
+  // Inline action panels for unpaid invoices (super_admin manual controls)
   const [payingInvoice, setPayingInvoice] = useState<SubscriptionInvoice | null>(null);
   const [payMethod, setPayMethod] = useState<string>(PAYMENT_METHOD_OPTIONS[0]);
   const [payNotes, setPayNotes] = useState("");
   const [voidingInvoice, setVoidingInvoice] = useState<SubscriptionInvoice | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const role = typeof window !== "undefined" ? auth.getRole() : null;
+  const isSuperAdmin = role === "super_admin";
+  const canPayOnline = role === "admin" || role === "super_admin";
 
   const schoolId = school?.id ?? "";
 
@@ -102,13 +112,23 @@ export function SchoolInvoicesModal({
 
   const handleClose = () => {
     resetActionPanels();
+    setCheckoutOpen(false);
+    setCheckoutInvoice(null);
     setStatusFilter("");
     onClose();
+  };
+
+  const openCheckoutForInvoice = (inv: SubscriptionInvoice | null) => {
+    resetActionPanels();
+    setCheckoutInvoice(inv);
+    setCheckoutOpen(true);
   };
 
   const invalidateInvoices = () => {
     queryClient.invalidateQueries({ queryKey: ["school-invoices", schoolId] });
     queryClient.invalidateQueries({ queryKey: ["schools"] });
+    queryClient.invalidateQueries({ queryKey: ["school-profile"] });
+    queryClient.invalidateQueries({ queryKey: ["school-profile-header"] });
   };
 
   const markPaidMutation = useMutation({
@@ -223,7 +243,8 @@ export function SchoolInvoicesModal({
   const modalTitle = school ? `Riwayat Invoice — ${school.name}` : "Riwayat Invoice";
 
   return (
-    <Modal open={open} title={modalTitle} onClose={handleClose}>
+    <>
+    <Modal open={open && !checkoutOpen} title={modalTitle} onClose={handleClose}>
       <div className="space-y-4">
         {/* Filter Status Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -242,8 +263,8 @@ export function SchoolInvoicesModal({
                   }}
                   className={`min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold transition duration-150 ${
                     active
-                      ? "bg-indigo-600 text-white shadow-2xs"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+                      ? "bg-[#C2410C] text-white shadow-2xs"
+                      : "border border-[#E7DFD3] bg-[#FAF7F2] text-[#57534E] hover:bg-[#F4EDE2] hover:text-[#1C1917]"
                   }`}
                 >
                   {opt.label}
@@ -252,19 +273,31 @@ export function SchoolInvoicesModal({
             })}
           </div>
 
-          {onOpenRenew && (
-            <button
-              type="button"
-              onClick={() => {
-                handleClose();
-                onOpenRenew();
-              }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-[#FFEDD5]"
-            >
-              <CalendarPlus className="size-3.5" />
-              Perpanjang Langganan
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {canPayOnline && school && (
+              <button
+                type="button"
+                onClick={() => openCheckoutForInvoice(null)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+              >
+                <CreditCard className="size-3.5" />
+                Buat Tagihan Perpanjangan
+              </button>
+            )}
+            {onOpenRenew && isSuperAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleClose();
+                  onOpenRenew();
+                }}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412]"
+              >
+                <CalendarPlus className="size-3.5 text-[#C2410C]" />
+                Perpanjang Manual
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Panel Konfirmasi Tandai Lunas */}
@@ -521,21 +554,31 @@ export function SchoolInvoicesModal({
                         </td>
                         <td className="whitespace-nowrap px-3.5 py-3 text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {inv.status === "unpaid" && canPayOnline && (
+                              <button
+                                type="button"
+                                onClick={() => openCheckoutForInvoice(inv)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#C2410C] px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+                              >
+                                <QrCode className="size-3" />
+                                Bayar (QRIS / VA)
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isDownloading}
                               onClick={() => handleDownloadPdf(inv)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-60"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD3] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] transition hover:border-[#D6CBB9] hover:bg-[#F4EDE2] disabled:opacity-60"
                             >
-                              <Download className="size-3" />
+                              <Download className="size-3 text-[#C2410C]" />
                               {isDownloading ? "Unduh..." : "Unduh PDF"}
                             </button>
-                            {inv.status === "unpaid" && (
+                            {inv.status === "unpaid" && isSuperAdmin && (
                               <>
                                 <button
                                   type="button"
                                   onClick={() => openMarkPaidPanel(inv)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-[#FFEDD5]"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#B8D8C5] bg-[#EEF6F1] px-2.5 py-1.5 text-xs font-semibold text-[#1E5631] transition hover:bg-[#DDEEE4]"
                                 >
                                   <CheckCircle2 className="size-3" />
                                   Tandai Lunas
@@ -610,21 +653,31 @@ export function SchoolInvoicesModal({
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      {inv.status === "unpaid" && canPayOnline && (
+                        <button
+                          type="button"
+                          onClick={() => openCheckoutForInvoice(inv)}
+                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#C2410C] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+                        >
+                          <QrCode className="size-3.5" />
+                          Bayar (QRIS / VA)
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isDownloading}
                         onClick={() => handleDownloadPdf(inv)}
-                        className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+                        className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-[#E7DFD3] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium text-[#1C1917] hover:bg-[#F4EDE2] disabled:opacity-60"
                       >
-                        <Download className="size-3.5" />
+                        <Download className="size-3.5 text-[#C2410C]" />
                         {isDownloading ? "Unduh..." : "Unduh PDF"}
                       </button>
-                      {inv.status === "unpaid" && (
+                      {inv.status === "unpaid" && isSuperAdmin && (
                         <>
                           <button
                             type="button"
                             onClick={() => openMarkPaidPanel(inv)}
-                            className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-[#FFEDD5]"
+                            className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-[#B8D8C5] bg-[#EEF6F1] px-2.5 py-1.5 text-xs font-semibold text-[#1E5631] hover:bg-[#DDEEE4]"
                           >
                             <CheckCircle2 className="size-3.5" />
                             Tandai Lunas
@@ -651,12 +704,27 @@ export function SchoolInvoicesModal({
           <button
             type="button"
             onClick={handleClose}
-            className="min-h-11 rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition duration-150 hover:bg-slate-50"
+            className="min-h-11 rounded-xl border border-[#E7DFD3] px-4 py-2 text-sm font-medium text-[#57534E] transition duration-150 hover:bg-[#FAF7F2] hover:text-[#1C1917]"
           >
             Tutup
           </button>
         </div>
       </div>
     </Modal>
+
+    <PaymentCheckoutModal
+      open={open && checkoutOpen}
+      onClose={() => {
+        setCheckoutOpen(false);
+        setCheckoutInvoice(null);
+        invalidateInvoices();
+      }}
+      school={school}
+      initialInvoice={checkoutInvoice}
+      onPaymentSettled={() => {
+        invalidateInvoices();
+      }}
+    />
+    </>
   );
 }

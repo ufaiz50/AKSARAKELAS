@@ -91,6 +91,14 @@ func PerformanceIndexStatements() []string {
 		`CREATE INDEX IF NOT EXISTS idx_p5_assessments_school_student ON p5_student_assessments (school_id, student_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_student_ekskul_school_term_student ON student_extracurriculars (school_id, academic_year, semester, student_id, sort_order);`,
 		`CREATE INDEX IF NOT EXISTS idx_student_promotion_school_class_term ON student_promotion_decisions (school_id, class_id, academic_year, semester);`,
+		`CREATE INDEX IF NOT EXISTS idx_notifications_recipient_feed ON notifications (school_id, recipient_user_id, is_read, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_user_device_tokens_school_user ON user_device_tokens (school_id, user_id) WHERE revoked_at IS NULL;`,
+		`CREATE INDEX IF NOT EXISTS idx_bg_jobs_worker_queue ON background_jobs (status, created_at ASC) WHERE status IN ('queued','running');`,
+		`CREATE INDEX IF NOT EXISTS idx_bg_jobs_school_creator ON background_jobs (school_id, created_by_user_id, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_bg_jobs_school_type ON background_jobs (school_id, job_type, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_payment_tx_school_invoice ON payment_transactions (school_id, invoice_id, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_payment_tx_status_expires ON payment_transactions (status, expires_at) WHERE status = 'pending';`,
 	}
 }
 
@@ -154,6 +162,7 @@ func SoftDeletePartialIndexStatements() []string {
 		`DO $$ BEGIN IF to_regclass('gradebook_weight_configs') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_gb_weights_school_default ON gradebook_weight_configs (school_id, academic_year_id, semester_id) WHERE teaching_assignment_id IS NULL AND deleted_at IS NULL; CREATE UNIQUE INDEX IF NOT EXISTS uq_gb_weights_ta ON gradebook_weight_configs (school_id, academic_year_id, semester_id, teaching_assignment_id) WHERE teaching_assignment_id IS NOT NULL AND deleted_at IS NULL; END IF; END $$;`,
 		`DO $$ BEGIN IF to_regclass('gradebook_columns') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_gb_columns_source ON gradebook_columns (teaching_assignment_id, source_type, source_id) WHERE source_id IS NOT NULL AND deleted_at IS NULL; END IF; END $$;`,
 		`DO $$ BEGIN IF to_regclass('subject_final_grades') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_sfg_ta_student ON subject_final_grades (teaching_assignment_id, student_id) WHERE deleted_at IS NULL; CREATE UNIQUE INDEX IF NOT EXISTS uq_sfg_student_subject_term ON subject_final_grades (school_id, student_id, subject_id, academic_year, semester) WHERE deleted_at IS NULL; END IF; END $$;`,
+		`DO $$ BEGIN IF to_regclass('user_device_tokens') IS NOT NULL THEN CREATE UNIQUE INDEX IF NOT EXISTS uq_user_device_tokens_active ON user_device_tokens (user_id, fcm_token) WHERE revoked_at IS NULL; END IF; END $$;`,
 	}
 }
 
@@ -385,6 +394,27 @@ func NewDatabase() *gorm.DB {
 	database.AutoMigrate(&models.P5StudentAssessment{})
 	database.AutoMigrate(&models.StudentExtracurricular{})
 	database.AutoMigrate(&models.StudentPromotionDecision{})
+	database.AutoMigrate(&models.Notification{})
+	database.AutoMigrate(&models.UserDeviceToken{})
+	database.AutoMigrate(&models.BackgroundJob{})
+	database.AutoMigrate(&models.PaymentTransaction{})
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_tx_provider') THEN ALTER TABLE payment_transactions ADD CONSTRAINT chk_payment_tx_provider CHECK (provider IN ('mock','midtrans','xendit','tripay')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_tx_channel') THEN ALTER TABLE payment_transactions ADD CONSTRAINT chk_payment_tx_channel CHECK (payment_channel IN ('qris','va_bca','va_bni','va_bri','va_mandiri','va_permata','other')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_tx_amount') THEN ALTER TABLE payment_transactions ADD CONSTRAINT chk_payment_tx_amount CHECK (amount_idr > 0); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_tx_status') THEN ALTER TABLE payment_transactions ADD CONSTRAINT chk_payment_tx_status CHECK (status IN ('pending','paid','expired','failed','refunded')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payment_tx_school') THEN ALTER TABLE payment_transactions ADD CONSTRAINT fk_payment_tx_school FOREIGN KEY (school_id) REFERENCES schools(id) ON DELETE RESTRICT; END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payment_tx_invoice') THEN ALTER TABLE payment_transactions ADD CONSTRAINT fk_payment_tx_invoice FOREIGN KEY (invoice_id) REFERENCES subscription_invoices(id) ON DELETE RESTRICT; END IF; END $$;`)
+	database.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_tx_external_order ON payment_transactions (external_order_id);`)
+	database.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_tx_provider_event ON payment_transactions (provider, webhook_event_id) WHERE webhook_event_id IS NOT NULL;`)
+	database.Exec(`CREATE INDEX IF NOT EXISTS idx_payment_tx_school_invoice ON payment_transactions (school_id, invoice_id, created_at DESC);`)
+	database.Exec(`CREATE INDEX IF NOT EXISTS idx_payment_tx_status_expires ON payment_transactions (status, expires_at) WHERE status = 'pending';`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_background_jobs_type') THEN ALTER TABLE background_jobs ADD CONSTRAINT chk_background_jobs_type CHECK (job_type IN ('report_zip_export','leger_excel_export')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_background_jobs_status') THEN ALTER TABLE background_jobs ADD CONSTRAINT chk_background_jobs_status CHECK (status IN ('queued','running','completed','failed','canceled')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_background_jobs_progress') THEN ALTER TABLE background_jobs ADD CONSTRAINT chk_background_jobs_progress CHECK (progress >= 0 AND progress <= 100); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_background_jobs_max_attempts') THEN ALTER TABLE background_jobs ADD CONSTRAINT chk_background_jobs_max_attempts CHECK (max_attempts >= 1 AND max_attempts <= 5); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_notifications_category') THEN ALTER TABLE notifications ADD CONSTRAINT chk_notifications_category CHECK (category IN ('material_published','announcement_posted','assignment_published','assignment_graded','cbt_published','report_finalized','subscription_billing','system')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_device_tokens_platform') THEN ALTER TABLE user_device_tokens ADD CONSTRAINT chk_user_device_tokens_platform CHECK (platform IN ('android','ios','web')); END IF; END $$;`)
+	database.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_user_device_tokens_active ON user_device_tokens (user_id, fcm_token) WHERE revoked_at IS NULL;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_p5_projects_semester') THEN ALTER TABLE p5_projects ADD CONSTRAINT chk_p5_projects_semester CHECK (semester IN (1, 2)); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_student_ekskul_semester') THEN ALTER TABLE student_extracurriculars ADD CONSTRAINT chk_student_ekskul_semester CHECK (semester IN (1, 2)); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_student_ekskul_predicate') THEN ALTER TABLE student_extracurriculars ADD CONSTRAINT chk_student_ekskul_predicate CHECK (predicate IN ('Sangat Baik','Baik','Cukup','Kurang')); END IF; END $$;`)
@@ -423,7 +453,7 @@ func NewDatabase() *gorm.DB {
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cbt_attempts_final_score') THEN ALTER TABLE cbt_attempts ADD CONSTRAINT chk_cbt_attempts_final_score CHECK (final_score IS NULL OR (final_score >= 0 AND final_score <= 100)); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cbt_attempt_answers_client_seq') THEN ALTER TABLE cbt_attempt_answers ADD CONSTRAINT chk_cbt_attempt_answers_client_seq CHECK (client_seq >= 0); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_cbt_attempt_answers_points') THEN ALTER TABLE cbt_attempt_answers ADD CONSTRAINT chk_cbt_attempt_answers_points CHECK (points_awarded IS NULL OR points_awarded >= 0); END IF; END $$;`)
-	database.Exec(`DO $$ BEGIN IF to_regclass('media_objects') IS NOT NULL THEN ALTER TABLE media_objects DROP CONSTRAINT IF EXISTS chk_media_objects_scope; ALTER TABLE media_objects ADD CONSTRAINT chk_media_objects_scope CHECK (scope IN ('school_logo','school_stamp','headmaster_sign','cover_docx','student_photo','user_avatar','evidence','lms_material','assignment_submission','cbt_question_media')); END IF; END $$;`)
+	database.Exec(`DO $$ BEGIN IF to_regclass('media_objects') IS NOT NULL THEN ALTER TABLE media_objects DROP CONSTRAINT IF EXISTS chk_media_objects_scope; ALTER TABLE media_objects ADD CONSTRAINT chk_media_objects_scope CHECK (scope IN ('school_logo','school_stamp','headmaster_sign','cover_docx','student_photo','user_avatar','evidence','lms_material','assignment_submission','cbt_question_media','report_export','leger_export')); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_sas_session_type') THEN ALTER TABLE student_access_sessions ADD CONSTRAINT chk_sas_session_type CHECK (session_type IN ('lms_class','lms_assignment','cbt_exam')); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_sas_status') THEN ALTER TABLE student_access_sessions ADD CONSTRAINT chk_sas_status CHECK (status IN ('active','closed','revoked')); END IF; END $$;`)
 	database.Exec(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_sas_time_range') THEN ALTER TABLE student_access_sessions ADD CONSTRAINT chk_sas_time_range CHECK (expires_at > starts_at); END IF; END $$;`)

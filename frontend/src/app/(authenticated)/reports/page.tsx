@@ -10,8 +10,8 @@ import { FilterableSelect } from "@/components/ui/filterable-select";
 import { Modal } from "@/components/ui/modal";
 import { getErrorMessage } from "@/components/ui/form-field";
 import { useToast } from "@/components/ui/toast-provider";
-import { AlertTriangle, Award, ClipboardCheck, Eye, FileTextIcon, CheckCircleIcon, GraduationCap, LockOpen, PrinterIcon, Loader2Icon, FileText, ChevronDown, ChevronRight, Folder, FolderOpen, RefreshCw, Sparkles, UploadCloud, Trash2, Settings2 } from "lucide-react";
-import { auth, isAdminLike, isStudentOrParent, normalizeRole, type CanonicalRole } from "@/lib/auth";
+import { AlertTriangle, Archive, Award, ClipboardCheck, Eye, FileTextIcon, CheckCircleIcon, GraduationCap, LockOpen, PrinterIcon, Loader2Icon, FileText, ChevronDown, ChevronRight, Folder, FolderOpen, RefreshCw, ShieldCheck, Sparkles, UploadCloud, Trash2, Settings2 } from "lucide-react";
+import { auth, isAdminLike, isSchoolOversightRole, isStudentOrParent, normalizeRole, type CanonicalRole } from "@/lib/auth";
 import type { ClassItem } from "@/types/class";
 import type { Teacher } from "@/types/teacher";
 import type { School } from "@/types/school";
@@ -22,6 +22,8 @@ import { ExtracurricularsWorkspace } from "@/components/reports/extracurriculars
 import { PromotionsWorkspace } from "@/components/reports/promotions-workspace";
 import { KurmerChecklistModal, UnlockReportModal } from "@/components/reports/kurmer-checklist-modal";
 import { KurmerSnapshotViewer } from "@/components/reports/kurmer-snapshot-viewer";
+import { ExportJobsPanel, type ExportClassOption } from "@/components/reports/export-jobs-panel";
+import { ReleaseReadinessModal } from "@/components/reports/release-readiness-modal";
 
 type AcademicYearItem = { id?: EntityId; year: string; is_active?: boolean };
 type SemesterItem = { id?: EntityId; academic_year_id: EntityId; name: string; order_no: number; is_active?: boolean };
@@ -450,6 +452,8 @@ export default function ReportsPage() {
   const canFetchTeachers = Boolean(role) && !isPortalUser;
   const canUnlockReports = role === "super_admin" || role === "admin";
   const canFinalizeLegacyClass = isAdminLike(role);
+  const canUseReleaseOps = isSchoolOversightRole(role) || role === "wali_kelas";
+  const showSdSmpSmaReleaseToolbar = isSdSmpSma && !isPortalUser && canUseReleaseOps;
 
   const [academicYearID, setAcademicYearID] = useState<EntityId | "">("");
   const [semesterID, setSemesterID] = useState<EntityId | "">("");
@@ -457,6 +461,13 @@ export default function ReportsPage() {
   const [paperSize, setPaperSize] = useState<ReportPaperSize>("a4");
   const [selectedWorkspaceClassId, setSelectedWorkspaceClassId] = useState<string>("");
   const [expandedClasses, setExpandedClasses] = useState<Set<EntityId>>(new Set());
+
+  // Fase 4 Slice 4.2: Bulk Export (ZIP / Leger Excel) & 4-Gate Release Readiness
+  const [exportPanelOpen, setExportPanelOpen] = useState(false);
+  const [exportSelectedClassId, setExportSelectedClassId] = useState<string>("");
+  const [readinessModalOpen, setReadinessModalOpen] = useState(false);
+  const [readinessInitialClassId, setReadinessInitialClassId] = useState<string>("");
+  const exportPanelRef = useRef<HTMLDivElement>(null);
 
   // Kurikulum Merdeka modals (Checklist/Finalisasi & Native Snapshot v2 Viewer)
   const [checklistModalClass, setChecklistModalClass] = useState<{
@@ -639,6 +650,46 @@ export default function ReportsPage() {
     }
     return sorted;
   }, [classList, role, currentTeacherId, currentUsername]);
+
+  // Daftar kelas yang dapat diekspor (ZIP/Leger) & dievaluasi kesiapan rilisnya.
+  // Oversight (super_admin/admin/kepsek) melihat semua rombel; wali_kelas hanya rombel binaannya.
+  const exportClassOptions = useMemo<ExportClassOption[]>(() => {
+    if (!showSdSmpSmaReleaseToolbar) return [];
+    const summaryById = new Map(classSummary.map((c) => [String(c.class_id), c]));
+    if (classSummary.length > 0) {
+      const filteredSummary =
+        role === "wali_kelas" && classList.length > 0
+          ? classSummary.filter((c) => canManageHomeroomForClass(c.class_id))
+          : classSummary;
+      const source = filteredSummary.length > 0 ? filteredSummary : classSummary;
+      return source.map((c) => ({
+        id: String(c.class_id),
+        name: c.class_name,
+        level: c.level,
+        finalizedStudents: c.finalized_students,
+        totalStudents: c.total_students,
+      }));
+    }
+    return kurmerWorkspaceClasses.map((cls) => {
+      const id = String(getEntityId(cls));
+      const sum = summaryById.get(id);
+      return {
+        id,
+        name: cls.name,
+        level: cls.level,
+        finalizedStudents: sum?.finalized_students,
+        totalStudents: sum?.total_students,
+      };
+    });
+  }, [showSdSmpSmaReleaseToolbar, classSummary, role, classList, kurmerWorkspaceClasses, currentTeacherId, currentUsername]);
+
+  const handleQuickExportClass = (classId: EntityId) => {
+    setExportSelectedClassId(String(classId));
+    setExportPanelOpen(true);
+    window.setTimeout(() => {
+      exportPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 60);
+  };
 
   const effectiveWorkspaceClassId = useMemo(() => {
     if (
@@ -1112,6 +1163,71 @@ export default function ReportsPage() {
         </div>
       )}
 
+      {/* Fase 4 Slice 4.2: Terracotta Release Readiness & Bulk Export Toolbar (SD-SMP-SMA Staff ONLY) */}
+      {activeTab === "raport" && showSdSmpSmaReleaseToolbar && !!academicYearValue && !!semesterNumber && (
+        <div ref={exportPanelRef} className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#E7DFD3] bg-white px-4 py-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-display text-sm font-bold text-[#1C1917]">
+                  Kesiapan Rilis &amp; Ekspor Massal
+                </span>
+                {reportSummaryQ.data?.totals && (
+                  <span className="inline-flex items-center rounded-full bg-[#FAF7F2] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#57534E] ring-1 ring-[#E7DFD3] tabular-nums">
+                    {reportSummaryQ.data.totals.finalized_students}/{reportSummaryQ.data.totals.students} final ·{" "}
+                    {reportSummaryQ.data.totals.ready_students} siap
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#57534E]">
+                {isSchoolOversightRole(role)
+                  ? "Verifikasi 4 gate rilis rapor, ekspor ZIP rapor final per rombel/sekolah, dan unduh Leger Nilai Excel (.xlsx)."
+                  : "Periksa 4 gate kesiapan kelas binaan, ekspor ZIP rapor final kelas, atau unduh Leger Nilai Excel (.xlsx)."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setReadinessInitialClassId("");
+                  setReadinessModalOpen(true);
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#1C1917] transition hover:border-[#FDBA74] hover:bg-[#FFF3EB] hover:text-[#9A3412]"
+              >
+                <ShieldCheck className="size-4 text-[#C2410C]" />
+                Cek Kesiapan Rilis (4 Gate)
+              </button>
+
+              <button
+                type="button"
+                aria-expanded={exportPanelOpen}
+                onClick={() => setExportPanelOpen((prev) => !prev)}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  exportPanelOpen
+                    ? "bg-[#9A3412] text-white shadow-xs"
+                    : "bg-[#C2410C] text-white shadow-xs hover:bg-[#9A3412]"
+                }`}
+              >
+                <Archive className="size-4" />
+                Ekspor Massal (ZIP / Leger)
+              </button>
+            </div>
+          </div>
+
+          <ExportJobsPanel
+            open={exportPanelOpen}
+            onClose={() => setExportPanelOpen(false)}
+            academicYear={academicYearValue}
+            semester={semesterNumber}
+            defaultPaper={paperSize}
+            classes={exportClassOptions}
+            selectedClassId={exportSelectedClassId}
+            onSelectedClassIdChange={setExportSelectedClassId}
+          />
+        </div>
+      )}
+
       {/* Main Table Content */}
       {activeTab === "raport" && !!academicYearValue && !!semesterNumber && (
         <div className="overflow-hidden rounded-2xl border border-[#E7DFD3] bg-white shadow-sm flex flex-col">
@@ -1176,6 +1292,9 @@ export default function ReportsPage() {
                     const canFinalizeThisClass = isSdSmpSma
                       ? canManageHomeroomForClass(row.class_id)
                       : canFinalizeLegacyClass;
+                    const canExportThisClass =
+                      showSdSmpSmaReleaseToolbar &&
+                      (isSchoolOversightRole(role) || canManageHomeroomForClass(row.class_id));
                     return (
                       <ClassReportRow
                         key={String(row.class_id)}
@@ -1187,6 +1306,7 @@ export default function ReportsPage() {
                         printCategories={printCategories}
                         canFinalize={canFinalizeThisClass}
                         canUnlock={canUnlockReports}
+                        canExportClass={canExportThisClass}
                         isPortalUser={isPortalUser}
                         isSdSmpSma={isSdSmpSma}
                         paperSize={paperSize}
@@ -1197,6 +1317,7 @@ export default function ReportsPage() {
                             canFinalize: canFinalizeThisClass,
                           })
                         }
+                        onQuickExport={() => handleQuickExportClass(row.class_id)}
                         onOpenSnapshot={(studentId, studentName) =>
                           setSnapshotPreviewTarget({ studentId, studentName })
                         }
@@ -1598,6 +1719,18 @@ export default function ReportsPage() {
         </Modal>
       )}
 
+      {/* Fase 4 Slice 4.2: 4-Gate Release Readiness Modal (SD-SMP-SMA Staff ONLY) */}
+      {showSdSmpSmaReleaseToolbar && academicYearValue && semesterNumber && (
+        <ReleaseReadinessModal
+          open={readinessModalOpen}
+          onClose={() => setReadinessModalOpen(false)}
+          academicYear={academicYearValue}
+          semester={semesterNumber}
+          classes={exportClassOptions}
+          initialClassId={readinessInitialClassId}
+        />
+      )}
+
     </div>
   );
 }
@@ -1831,10 +1964,12 @@ function ClassReportRow({
   printCategories,
   canFinalize,
   canUnlock,
+  canExportClass,
   isPortalUser,
   isSdSmpSma,
   paperSize,
   onOpenChecklist,
+  onQuickExport,
   onOpenSnapshot,
   onFinalized,
 }: {
@@ -1846,10 +1981,12 @@ function ClassReportRow({
   printCategories: readonly ReportPrintCategory[];
   canFinalize: boolean;
   canUnlock: boolean;
+  canExportClass: boolean;
   isPortalUser: boolean;
   isSdSmpSma: boolean;
   paperSize: ReportPaperSize;
   onOpenChecklist: () => void;
+  onQuickExport: () => void;
   onOpenSnapshot: (studentId: EntityId, studentName: string) => void;
   onFinalized: () => void;
 }) {
@@ -1989,6 +2126,16 @@ function ClassReportRow({
                       {classPendingKey === "full" ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
                       PDF Kelas ({paperSize.toUpperCase()})
                     </button>
+                    {canExportClass && (
+                      <button
+                        type="button"
+                        onClick={onQuickExport}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#FDBA74] bg-[#FFF3EB] px-3 py-1.5 text-xs font-semibold text-[#9A3412] transition hover:bg-[#FFEDD5]"
+                      >
+                        <Archive className="size-3.5" />
+                        ZIP / Leger
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -2077,6 +2224,17 @@ function ClassReportRow({
                     {classPendingKey === "full" ? <Loader2Icon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
                     PDF ({paperSize.toUpperCase()})
                   </button>
+                  {canExportClass && (
+                    <button
+                      type="button"
+                      title={`Ekspor ZIP Rapor Final atau Leger Nilai Excel (${row.class_name})`}
+                      onClick={onQuickExport}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#FDBA74] bg-[#FFF3EB] px-3 text-xs font-semibold text-[#9A3412] transition hover:bg-[#FFEDD5]"
+                    >
+                      <Archive className="size-3.5" />
+                      ZIP / Leger
+                    </button>
+                  )}
                 </>
               ) : (
                 <>

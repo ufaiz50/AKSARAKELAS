@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"golang-rest-api-template/pkg/auth"
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/models"
 	"io"
@@ -16,7 +17,8 @@ import (
 )
 
 type schoolProfileRepository struct {
-	DB database.Database
+	DB    database.Database
+	Cache *cache.TenantCache
 }
 
 func NewSchoolProfileRepository(db database.Database) *schoolProfileRepository {
@@ -227,6 +229,20 @@ func (r *schoolProfileRepository) Get(c *gin.Context) {
 		return
 	}
 
+	normRole := strings.ToLower(strings.TrimSpace(role))
+	restrictSensitiveProfile := normRole == auth.RoleSiswa || normRole == auth.RoleOrangTua || normRole == auth.RoleGuruMapel || normRole == auth.LegacyRoleGuru
+	profileCacheSubkey := "full"
+	if restrictSensitiveProfile {
+		profileCacheSubkey = "restricted"
+	}
+	if r.Cache != nil && schoolID != nil && strings.TrimSpace(*schoolID) != "" {
+		var cached models.UpsertSchoolProfile
+		if r.Cache.GetJSON(c.Request.Context(), *schoolID, cache.NamespaceSchoolProfile, profileCacheSubkey, &cached) {
+			c.JSON(http.StatusOK, gin.H{"data": cached})
+			return
+		}
+	}
+
 	var school models.School
 	if role != "super_admin" {
 		if err := r.DB.Where("id = ?", *schoolID).First(&school).Error(); err != nil {
@@ -244,9 +260,6 @@ func (r *schoolProfileRepository) Get(c *gin.Context) {
 	}
 
 	syncSchoolSubscriptionStatus(r.DB, &school, subscriptionNow())
-
-	normRole := strings.ToLower(strings.TrimSpace(role))
-	restrictSensitiveProfile := normRole == auth.RoleSiswa || normRole == auth.RoleOrangTua || normRole == auth.RoleGuruMapel || normRole == auth.LegacyRoleGuru
 
 	// Extract placeholders from stored DOCX if present and caller is permitted to view template assets.
 	var docxPlaceholders []string
@@ -320,6 +333,10 @@ func (r *schoolProfileRepository) Get(c *gin.Context) {
 		resp.SubscriptionGraceUntil = nil
 		resp.SubscriptionPlan = ""
 		resp.SubscriptionPlanID = nil
+	}
+
+	if r.Cache != nil && strings.TrimSpace(school.ID) != "" {
+		_ = r.Cache.SetJSON(c.Request.Context(), school.ID, cache.NamespaceSchoolProfile, profileCacheSubkey, resp, 2*time.Minute)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"data": resp})
@@ -448,6 +465,11 @@ func (r *schoolProfileRepository) Upsert(c *gin.Context) {
 	if txErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to update profile"})
 		return
+	}
+
+	if r.Cache != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceSchoolProfile)
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceDashboard)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"data": school})

@@ -56,6 +56,9 @@ func TestPerformanceIndexStatementsCoverAllRequiredIndexes(t *testing.T) {
 	assert.Contains(t, joined, "CREATE INDEX IF NOT EXISTS idx_teaching_assignments_teacher ON teaching_assignments (school_id, teacher_id, is_active)")
 	assert.Contains(t, joined, "CREATE INDEX IF NOT EXISTS idx_class_schedules_class_day ON class_schedules (school_id, academic_year_id, semester_id, class_id, day_of_week)")
 	assert.Contains(t, joined, "CREATE INDEX IF NOT EXISTS idx_media_objects_school_owner ON media_objects (school_id, owner_entity_type, owner_entity_id)")
+	assert.Contains(t, joined, "CREATE INDEX IF NOT EXISTS idx_notifications_recipient_feed ON notifications (school_id, recipient_user_id, is_read, created_at DESC)")
+	assert.Contains(t, joined, "CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at)")
+	assert.Contains(t, joined, "CREATE INDEX IF NOT EXISTS idx_user_device_tokens_school_user ON user_device_tokens (school_id, user_id) WHERE revoked_at IS NULL")
 }
 
 func TestWithContextPropagatesRequestContext(t *testing.T) {

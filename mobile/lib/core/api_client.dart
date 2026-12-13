@@ -1340,6 +1340,81 @@ class ApiClient extends ChangeNotifier {
     );
   }
 
+  // ------------------------------------ Fase 4: Portal & Notifications ----
+
+  /// Ringkasan Portal Siswa (`siswa` ber-akun; ditolak untuk token sesi siswa).
+  Future<JsonMap> getStudentPortalOverview() async {
+    final res = await get('/portal/student/overview');
+    return jObject(res);
+  }
+
+  /// Ringkasan Portal Orang Tua dengan dukungan multi-anak (`student_id` opsional).
+  Future<JsonMap> getParentPortalOverview({String? studentId}) async {
+    final trimmed = studentId?.trim() ?? '';
+    final res = await get(
+      '/portal/parent/overview',
+      query: trimmed.isEmpty ? null : {'student_id': trimmed},
+    );
+    return jObject(res);
+  }
+
+  /// Daftar notifikasi in-app (`data` + `meta: {offset, limit, total, unread_count}`).
+  Future<JsonMap> getNotifications({
+    bool unreadOnly = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final res = await get(
+      '/notifications',
+      query: {
+        'unread_only': unreadOnly ? 'true' : 'false',
+        'limit': limit,
+        'offset': offset,
+      },
+    );
+    return jMap(res);
+  }
+
+  /// Tandai satu notifikasi sebagai telah dibaca.
+  Future<JsonMap> markNotificationRead(String id) async {
+    final res = await put('/notifications/${Uri.encodeComponent(id)}/read',
+        body: const <String, dynamic>{});
+    return jObject(res);
+  }
+
+  /// Tandai seluruh notifikasi pengguna saat ini sebagai telah dibaca.
+  Future<JsonMap> markAllNotificationsRead() async {
+    final res =
+        await put('/notifications/read-all', body: const <String, dynamic>{});
+    return jObject(res);
+  }
+
+  /// Daftarkan atau perbarui token push perangkat FCM.
+  Future<JsonMap> registerFcmToken({
+    required String platform,
+    required String fcmToken,
+    String deviceLabel = '',
+  }) async {
+    final res = await post(
+      '/devices/fcm-token',
+      body: {
+        'platform': platform,
+        'fcm_token': fcmToken,
+        if (deviceLabel.trim().isNotEmpty) 'device_label': deviceLabel.trim(),
+      },
+    );
+    return jObject(res);
+  }
+
+  /// Cabut token push perangkat FCM (misalnya saat keluar aplikasi).
+  Future<JsonMap> revokeFcmToken(String fcmToken) async {
+    final res = await delete(
+      '/devices/fcm-token',
+      query: {'fcm_token': fcmToken.trim()},
+    );
+    return jObject(res);
+  }
+
   /// Unggah media privat LMS via `/media/upload`.
   Future<JsonMap> uploadMedia({
     required String filePath,

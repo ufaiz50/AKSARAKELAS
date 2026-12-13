@@ -7,6 +7,8 @@ import '../widgets/common.dart';
 import '../widgets/kai_widgets.dart';
 import '../widgets/resource_crud.dart';
 import 'admin_menus_screen.dart';
+import 'notifications_screen.dart';
+import 'portal_dashboard_section.dart';
 
 /// Memetakan nama tab deep-link backend ke indeks tab `ClassWorkspaceScreen`.
 int workspaceTabIndexFor(String tabName) {
@@ -32,18 +34,21 @@ class DashboardTab extends StatefulWidget {
     this.isAdminOverride,
     this.classesOverride,
     this.termReadyOverride,
+    this.client,
   });
 
   final JsonMap? initialSummary;
   final bool? isAdminOverride;
   final List<JsonMap>? classesOverride;
   final bool? termReadyOverride;
+  final ApiClient? client;
 
   @override
   State<DashboardTab> createState() => _DashboardTabState();
 }
 
 class _DashboardTabState extends State<DashboardTab> {
+  ApiClient get _client => widget.client ?? apiClient;
   JsonMap? _summary;
   bool _loading = false;
   String? _error;
@@ -78,7 +83,7 @@ class _DashboardTabState extends State<DashboardTab> {
   Future<void> _load() async {
     final key = appSession.termKey;
     if (widget.isAdminOverride == null &&
-        (apiClient.isSiswa || apiClient.isOrangTua)) {
+        (_client.isSiswa || _client.isOrangTua)) {
       _loadedKey = key;
       return;
     }
@@ -87,7 +92,7 @@ class _DashboardTabState extends State<DashboardTab> {
       _error = null;
     });
     try {
-      final res = await apiClient.get('/dashboard/summary', query: {
+      final res = await _client.get('/dashboard/summary', query: {
         'semester': appSession.semesterNo,
         'academic_year': appSession.yearLabel,
         ...appSession.schoolQuery,
@@ -110,7 +115,7 @@ class _DashboardTabState extends State<DashboardTab> {
     await _load();
   }
 
-  bool get _isAdminLike => widget.isAdminOverride ?? apiClient.isAdminLike;
+  bool get _isAdminLike => widget.isAdminOverride ?? _client.isAdminLike;
   List<JsonMap> get _classes => widget.classesOverride ?? appSession.classes;
   bool get _termReady => widget.termReadyOverride ?? appSession.termReady;
 
@@ -259,14 +264,14 @@ class _DashboardTabState extends State<DashboardTab> {
   @override
   Widget build(BuildContext context) {
     final s = appSession;
-    final user = apiClient.user;
+    final user = _client.user;
     final roleScope = _resolveRoleScope();
     final effectiveRole = widget.isAdminOverride != null
         ? (_isAdminLike ? 'admin' : 'wali_kelas')
-        : (apiClient.role.isNotEmpty ? apiClient.role : 'guru_mapel');
+        : (_client.role.isNotEmpty ? _client.role : 'guru_mapel');
     final services = servicesForRole(effectiveRole);
     final isStudentPortal = widget.isAdminOverride == null &&
-        (apiClient.isSiswa || apiClient.isOrangTua);
+        (_client.isSiswa || _client.isOrangTua);
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -285,7 +290,14 @@ class _DashboardTabState extends State<DashboardTab> {
                 subtitle: s.schoolName.isEmpty
                     ? 'LMS & E-Raport SD–SMA'
                     : s.schoolName,
-                trailing: const UserAvatar(size: 40),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!_client.isTokenSession &&
+                      !_client.isCbtExamSession &&
+                      _client.isLoggedIn &&
+                      widget.isAdminOverride == null)
+                    NotificationBellButton(client: widget.client, onDark: true),
+                  const UserAvatar(size: 40),
+                ]),
               ),
               const SizedBox(height: 14),
               Text('Halo, ${user?.displayName ?? 'Guru'} 👋',
@@ -318,7 +330,7 @@ class _DashboardTabState extends State<DashboardTab> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      _roleBadgeLabel(roleScope, apiClient.role).toUpperCase(),
+                      _roleBadgeLabel(roleScope, _client.role).toUpperCase(),
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -388,7 +400,13 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Widget _buildStudentParentPortalView(BuildContext context, AppSession s) {
-    final isParent = apiClient.isOrangTua;
+    final isParent = _client.isOrangTua;
+    if (!_client.isTokenSession && !_client.isCbtExamSession) {
+      return PortalDashboardSection(
+        isParent: isParent,
+        client: widget.client,
+      );
+    }
     final classNames =
         s.classes.map((c) => jStr(c['name'])).where((e) => e.isNotEmpty).join(', ');
     return Padding(

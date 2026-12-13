@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/middleware"
 
@@ -77,8 +78,23 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 	p5ProjectRepo := NewP5ProjectRepository(db)
 	studentEkskulRepo := NewStudentExtracurricularRepository(db)
 	studentPromoRepo := NewStudentPromotionRepository(db)
+	portalRepo := NewPortalRepository(db)
+	notificationRepo := NewNotificationRepository(db)
+	releaseReadinessRepo := NewReleaseReadinessRepository(db)
 
 	redisClient := middleware.NewOptionalRedisClient()
+	tenantCache := cache.NewTenantCache(redisClient)
+	schoolProfileRepository.Cache = tenantCache
+	schoolRepository.Cache = tenantCache
+	docxTemplateRepo.Cache = tenantCache
+	academicRepository.Cache = tenantCache
+	dashboardRepository.Cache = tenantCache
+	reportRepository.Cache = tenantCache
+
+	bgJobWorker := NewBackgroundJobWorker(db, redisClient, logger)
+	backgroundJobRepo := NewBackgroundJobRepository(db, bgJobWorker)
+	paymentRepo := NewPaymentRepository(db, tenantCache)
+
 	middleware.ConfigureStudentTokenRevocation(redisClient, NewStudentSessionDBChecker(db))
 	rateLimitStore := middleware.NewRateLimitStore(redisClient)
 	loginRateLimiter := middleware.LoginRateLimiter(rateLimitStore)
@@ -87,6 +103,8 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 	studentRedeemRateLimiter := middleware.StudentTokenRedeemRateLimiter(rateLimitStore)
 	cbtAutosaveRateLimiter := middleware.CBTAutosaveRateLimiter(rateLimitStore)
 	gradebookDescRateLimiter := middleware.GradebookDescriptionRateLimiter(rateLimitStore)
+	exportJobRateLimiter := middleware.ExportJobRateLimiter(rateLimitStore)
+	paymentWebhookRateLimiter := middleware.PaymentWebhookRateLimiter(rateLimitStore)
 
 	r := gin.Default()
 	if rawProxies := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES")); rawProxies != "" {
@@ -382,6 +400,23 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 		v1.POST("/gradebook/classrooms/:ta_id/descriptions/generate", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, gradebookDescRateLimiter, subGuard, gradebookRepo.GenerateDescriptions)
 		v1.PUT("/gradebook/subject-grades/:id/description", middleware.APIKeyAuth(), middleware.JWTAuth(), staffWriteRoles, subGuard, gradebookRepo.UpdateSubjectGradeDescription)
 
+		// Fase 4.1: Unified Student & Parent Portals, In-App Notifications & Optional FCM Device Registry
+		v1.GET("/portal/student/overview", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("siswa"), portalRepo.StudentOverview)
+		v1.GET("/portal/parent/overview", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("orang_tua"), portalRepo.ParentOverview)
+		v1.GET("/notifications", middleware.APIKeyAuth(), middleware.JWTAuth(), notificationRepo.ListNotifications)
+		v1.PUT("/notifications/read-all", middleware.APIKeyAuth(), middleware.JWTAuth(), notificationRepo.MarkAllNotificationsRead)
+		v1.PUT("/notifications/:id/read", middleware.APIKeyAuth(), middleware.JWTAuth(), notificationRepo.MarkNotificationRead)
+		v1.POST("/devices/fcm-token", middleware.APIKeyAuth(), middleware.JWTAuth(), notificationRepo.RegisterFCMToken)
+		v1.DELETE("/devices/fcm-token", middleware.APIKeyAuth(), middleware.JWTAuth(), notificationRepo.RevokeFCMToken)
+
+		// Fase 4.2: Background Export Jobs (Bulk Report ZIP & Leger Nilai .xlsx) + 4-Gate Release Readiness
+		exportJobRoles := middleware.RequireRoles("super_admin", "admin", "kepsek", "wali_kelas", "guru")
+		v1.POST("/jobs/reports/export-zip", middleware.APIKeyAuth(), middleware.JWTAuth(), exportJobRoles, exportJobRateLimiter, subGuard, backgroundJobRepo.EnqueueReportZipExport)
+		v1.POST("/jobs/gradebook/export-leger", middleware.APIKeyAuth(), middleware.JWTAuth(), exportJobRoles, exportJobRateLimiter, subGuard, backgroundJobRepo.EnqueueLegerExcelExport)
+		v1.GET("/jobs", middleware.APIKeyAuth(), middleware.JWTAuth(), staffReadRoles, backgroundJobRepo.ListJobs)
+		v1.GET("/jobs/:id", middleware.APIKeyAuth(), middleware.JWTAuth(), backgroundJobRepo.GetJob)
+		v1.GET("/reports/release-readiness", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin", "kepsek", "wali_kelas"), releaseReadinessRepo.Evaluate)
+
 		v1.GET("/schools", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), schoolRepository.ListSchools)
 		v1.POST("/schools", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin"), schoolRepository.CreateSchool)
 		v1.GET("/schools/profile", middleware.APIKeyAuth(), middleware.JWTAuth(), schoolProfileRepository.Get)
@@ -401,6 +436,14 @@ func NewRouter(logger *zap.Logger, db database.Database, ctx *context.Context) *
 		v1.PUT("/subscription-invoices/:id/paid", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin"), subscriptionRepository.MarkInvoicePaid)
 		v1.PUT("/subscription-invoices/:id/void", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin"), subscriptionRepository.VoidInvoice)
 		v1.GET("/subscription-invoices/:id/pdf", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), subscriptionRepository.PrintInvoicePDF)
+
+		// Fase 4.3: Self-Service School Subscription Checkout (QRIS & Virtual Accounts) + Signed Public Webhooks
+		// CRITICAL: NEVER attach subGuard to self-renew/checkout/transactions/plans so 402 Expired schools can pay!
+		v1.GET("/subscriptions/plans", middleware.APIKeyAuth(), middleware.JWTAuth(), subscriptionRepository.ListPlans)
+		v1.POST("/subscriptions/invoices/self-renew", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), paymentRepo.SelfRenewSubscription)
+		v1.POST("/subscriptions/invoices/:id/checkout", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), paymentRepo.CreateInvoiceCheckout)
+		v1.GET("/subscriptions/invoices/:id/transactions", middleware.APIKeyAuth(), middleware.JWTAuth(), middleware.RequireRoles("super_admin", "admin"), paymentRepo.ListInvoiceTransactions)
+		v1.POST("/webhooks/payments/:provider", paymentWebhookRateLimiter, paymentRepo.HandlePaymentWebhook)
 
 		v1.POST("/login", middleware.APIKeyAuth(), loginRateLimiter, userRepository.LoginHandler)
 		v1.POST("/refresh", middleware.APIKeyAuth(), refreshRateLimiter, userRepository.RefreshTokenHandler)

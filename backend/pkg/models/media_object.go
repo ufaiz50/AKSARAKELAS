@@ -17,6 +17,8 @@ const (
 	MediaScopeLMSMaterial    = "lms_material"
 	MediaScopeAssignment     = "assignment_submission"
 	MediaScopeCBTQuestion    = "cbt_question_media"
+	MediaScopeReportExport   = "report_export"
+	MediaScopeLegerExport    = "leger_export"
 )
 
 type MediaObject struct {

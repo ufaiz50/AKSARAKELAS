@@ -2337,6 +2337,310 @@ paths:
         '422': { description: Exceeds 5000 characters or missing final_description }
         '423': { description: Report card finalized; description locked }
 
+  /portal/student/overview:
+    get:
+      tags: [portal]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Unified Student Portal overview (siswa only; today schedule, upcoming assignments, CBT exams, recent grades respecting show_result_mode, attendance, finalized reports, unread count)
+      responses:
+        '200': { description: Student portal overview }
+        '403': { description: Forbidden for non-siswa roles or student session tokens }
+
+  /portal/parent/overview:
+    get:
+      tags: [portal]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Unified Parent Portal overview (orang_tua only; linked children list + selected child academic overview with strict anti-IDOR 404)
+      parameters:
+        - in: query
+          name: student_id
+          required: false
+          type: string
+      responses:
+        '200': { description: Parent portal overview (empty children gracefully handled) }
+        '403': { description: Forbidden for non-orang_tua roles }
+        '404': { description: Requested student_id is not linked to authenticated parent }
+
+  /notifications:
+    get:
+      tags: [notifications]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List caller's tenant-scoped in-app notifications with unread_count metadata
+      parameters:
+        - in: query
+          name: unread_only
+          required: false
+          type: boolean
+        - in: query
+          name: limit
+          required: false
+          type: integer
+        - in: query
+          name: offset
+          required: false
+          type: integer
+      responses:
+        '200': { description: Paginated notifications feed and unread_count }
+        '403': { description: Blocked for student session tokens without user identity }
+
+  /notifications/{id}/read:
+    put:
+      tags: [notifications]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Mark a single notification as read (tenant and recipient scoped; 404 anti-IDOR)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+      responses:
+        '200': { description: Notification marked as read }
+        '404': { description: Notification not found or belongs to another user/school }
+
+  /notifications/read-all:
+    put:
+      tags: [notifications]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Mark all unread notifications for the authenticated caller as read
+      responses:
+        '200': { description: Updated count and unread_count=0 }
+
+  /devices/fcm-token:
+    post:
+      tags: [notifications]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Idempotently register or refresh caller's FCM device push token (android, ios, web)
+      responses:
+        '200': { description: Existing active token refreshed }
+        '201': { description: New device token registered }
+        '403': { description: Blocked for student session tokens }
+        '422': { description: Invalid platform or fcm_token }
+    delete:
+      tags: [notifications]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Soft-revoke caller's FCM device token (revoked_at = NOW())
+      parameters:
+        - in: query
+          name: fcm_token
+          required: false
+          type: string
+      responses:
+        '200': { description: Revocation count returned }
+        '403': { description: Blocked for student session tokens }
+
+  /jobs/reports/export-zip:
+    post:
+      tags: [jobs]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Enqueue background bulk ZIP export of finalized report card PDFs (verifies SHA-256 snapshot integrity; scope=school requires admin/kepsek/super_admin, wali_kelas restricted to own homeroom class)
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required: [academic_year, semester]
+            properties:
+              scope: { type: string, enum: [class, school], default: class }
+              class_id: { type: string, format: uuid }
+              academic_year: { type: string, example: "2026/2027" }
+              semester: { type: integer, enum: [1, 2] }
+              paper: { type: string, enum: [a4, f4], default: a4 }
+      responses:
+        '202': { description: Background report ZIP export job queued }
+        '402': { description: Subscription expired (read-only mode) }
+        '403': { description: Forbidden role or scope }
+        '422': { description: Zero finalized report cards found for requested scope and term }
+
+  /jobs/gradebook/export-leger:
+    post:
+      tags: [jobs]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Enqueue background Leger Nilai OOXML (.xlsx) export for a class and term (formula-injection sanitized)
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required: [class_id, academic_year, semester]
+            properties:
+              class_id: { type: string, format: uuid }
+              academic_year: { type: string, example: "2026/2027" }
+              semester: { type: integer, enum: [1, 2] }
+      responses:
+        '202': { description: Background Leger Excel export job queued }
+        '402': { description: Subscription expired (read-only mode) }
+        '403': { description: Forbidden role or non-homeroom class }
+        '404': { description: Class not found in tenant school }
+
+  /jobs:
+    get:
+      tags: [jobs]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List tenant-scoped background export jobs (admin/kepsek see school jobs; wali_kelas/guru_mapel see own created jobs)
+      parameters:
+        - in: query
+          name: job_type
+          required: false
+          type: string
+          enum: [report_zip_export, leger_excel_export]
+        - in: query
+          name: status
+          required: false
+          type: string
+          enum: [queued, running, completed, failed, canceled]
+        - in: query
+          name: offset
+          required: false
+          type: integer
+        - in: query
+          name: limit
+          required: false
+          type: integer
+      responses:
+        '200': { description: Paginated list of background jobs with download_url and presign_url for completed artifacts }
+        '403': { description: Forbidden for siswa or orang_tua }
+
+  /jobs/{id}:
+    get:
+      tags: [jobs]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Fetch single background job status, progress, and download URLs (anti-IDOR 404 for cross-school or unauthorized callers)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+          format: uuid
+      responses:
+        '200': { description: Background job details }
+        '404': { description: Job not found or caller unauthorized }
+
+  /reports/release-readiness:
+    get:
+      tags: [reports]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Evaluate 4-Gate E-Raport Release Readiness (Profile, Coverage, Integrity, Security) for school or single class
+      parameters:
+        - in: query
+          name: academic_year
+          required: false
+          type: string
+          example: "2026/2027"
+        - in: query
+          name: semester
+          required: false
+          type: integer
+          enum: [1, 2]
+        - in: query
+          name: class_id
+          required: false
+          type: string
+          format: uuid
+      responses:
+        '200': { description: 4-Gate readiness evaluation payload with overall_ready boolean and per-gate issues }
+        '403': { description: Forbidden for non-oversight/non-homeroom callers }
+        '404': { description: Target class not found }
+
+  /subscriptions/plans:
+    get:
+      tags: [subscriptions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List active school subscription plans (accessible even when school subscription is expired / 402)
+      responses:
+        '200': { description: Active subscription plans catalog }
+
+  /subscriptions/invoices/self-renew:
+    post:
+      tags: [subscriptions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Create or reuse an unpaid subscription renewal invoice for self-service QRIS/VA checkout (accessible when expired / 402; never prematurely extends school expiry)
+      parameters:
+        - in: body
+          name: body
+          required: false
+          schema:
+            type: object
+            properties:
+              school_id: { type: string, format: uuid, description: "Optional (super_admin only)" }
+              plan_id: { type: string, format: uuid }
+              years: { type: integer, minimum: 1, maximum: 10 }
+              notes: { type: string }
+      responses:
+        '201': { description: New unpaid renewal invoice created }
+        '200': { description: Existing open unpaid invoice within 24h reused idempotently }
+        '403': { description: Forbidden for non-admin roles }
+        '404': { description: School or subscription plan not found }
+
+  /subscriptions/invoices/{id}/checkout:
+    post:
+      tags: [subscriptions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: Initiate or reuse QRIS / Virtual Account payment checkout for an unpaid subscription invoice (accessible when expired / 402)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+          format: uuid
+        - in: body
+          name: body
+          required: false
+          schema:
+            type: object
+            properties:
+              payment_channel:
+                type: string
+                enum: [qris, va_bca, va_bni, va_bri, va_mandiri, va_permata]
+                default: qris
+              provider:
+                type: string
+                enum: [mock, midtrans, xendit, tripay]
+      responses:
+        '201': { description: New payment gateway transaction created with QRIS/VA details }
+        '200': { description: Active pending transaction (>2m remaining) reused }
+        '403': { description: Forbidden role or mock provider disabled in production }
+        '404': { description: Invoice not found or belongs to another school }
+        '409': { description: Invoice is already paid or void }
+        '422': { description: Invalid payment channel }
+
+  /subscriptions/invoices/{id}/transactions:
+    get:
+      tags: [subscriptions]
+      security: [{ ApiKeyAuth: [] }, { JwtAuth: [] }]
+      summary: List payment gateway transactions and latest checkout status/QRIS/VA for polling (accessible when expired / 402)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          type: string
+          format: uuid
+      responses:
+        '200': { description: Invoice payment transactions history and latest status }
+        '403': { description: Forbidden for non-admin roles }
+        '404': { description: Invoice not found or belongs to another school }
+
+  /webhooks/payments/{provider}:
+    post:
+      tags: [webhooks]
+      summary: Public cryptographically signed webhook receiver for Indonesian payment gateways (mock, midtrans, xendit, tripay; IP rate-limited 60 req/min; 1 MiB max body)
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          type: string
+          enum: [mock, midtrans, xendit, tripay]
+      responses:
+        '200': { description: Webhook processed or already_processed idempotently }
+        '401': { description: Invalid cryptographic webhook signature }
+        '403': { description: Mock provider rejected in production/release mode }
+        '404': { description: Unsupported provider or payment transaction not found }
+        '413': { description: Payload exceeds 1 MiB limit }
+        '422': { description: Settled amount mismatch (audited, not settled) }
+        '429': { description: IP rate limit exceeded }
+        '503': { description: Payment provider webhook secret not configured (fail closed) }
+
 
 definitions:
   models.LoginUser:

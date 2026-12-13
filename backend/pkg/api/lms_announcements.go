@@ -137,6 +137,19 @@ func (r *lmsAnnouncementRepository) CreateAnnouncement(c *gin.Context) {
 		return
 	}
 
+	NotifyClassLearnersAndParents(ctxDB, ta.SchoolID, ta.ClassID, true, NotificationPayload{
+		Category:   models.NotificationCategoryAnnouncementPosted,
+		Title:      "Pengumuman kelas: " + ann.Title,
+		Body:       "Ada pengumuman baru di kelas Anda.",
+		EntityType: "lms_announcement",
+		EntityID:   ann.ID,
+		ActionURL:  "/kelas/" + ta.ID + "?tab=stream",
+		Metadata: map[string]any{
+			"teaching_assignment_id": ta.ID,
+			"announcement_id":        ann.ID,
+		},
+	})
+
 	c.JSON(http.StatusCreated, gin.H{"data": ann})
 }
 

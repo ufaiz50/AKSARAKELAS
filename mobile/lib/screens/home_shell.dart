@@ -10,6 +10,7 @@ import 'cbt_exam_screen.dart';
 import 'class_workspace_screen.dart';
 import 'dashboard_tab.dart';
 import 'lms_classrooms_screen.dart';
+import 'notifications_screen.dart';
 import 'profile_teachers_tab.dart';
 import 'reports_tab.dart';
 import 'schedules_screen.dart';
@@ -89,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
       navItem:
           const KaiNavItem('Beranda', Icons.home_outlined, Icons.home_rounded),
       headerTitle: 'Beranda',
-      builder: (key) => DashboardTab(key: ValueKey('dash-$key')),
+      builder: (key) => DashboardTab(key: ValueKey('dash-$key'), client: widget.client),
     );
     final workspace = _ShellDestination(
       navItem: const KaiNavItem(
@@ -202,7 +203,8 @@ class _HomeShellState extends State<HomeShell> {
 
         final mainContent = Column(children: [
           if (tab != 0 || apiClient.isTokenSession)
-            _CompactHeader(title: destinations[tab].headerTitle),
+            _CompactHeader(
+                title: destinations[tab].headerTitle, client: widget.client),
           if (apiClient.isTokenSession && apiClient.studentSession != null)
             _StudentTokenSessionBanner(
               meta: apiClient.studentSession!,
@@ -307,9 +309,10 @@ class _HomeShellState extends State<HomeShell> {
 
 /// Header Kertas Gading ringkas untuk tab selain Beranda: judul + chip periode.
 class _CompactHeader extends StatelessWidget {
-  const _CompactHeader({required this.title});
+  const _CompactHeader({required this.title, this.client});
 
   final String title;
+  final ApiClient? client;
 
   Widget _chip(BuildContext context,
       {required IconData icon,
@@ -392,8 +395,11 @@ class _CompactHeader extends StatelessWidget {
                 ),
               ),
             ),
+          if (!(client ?? apiClient).isTokenSession &&
+              !(client ?? apiClient).isCbtExamSession)
+            NotificationBellButton(client: client),
         ]),
-        if (!apiClient.isTokenSession) ...[
+        if (!(client ?? apiClient).isTokenSession) ...[
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
             if (school.isNotEmpty)

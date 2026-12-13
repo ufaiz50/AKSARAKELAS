@@ -105,7 +105,7 @@ func (r *fase1Rows) Next(dest []driver.Value) error {
 var (
 	reTableFrom   = regexp.MustCompile(`(?i)\bFROM\s+"?([a-z_]+)"?`)
 	reTableInto   = regexp.MustCompile(`(?i)\bINSERT\s+INTO\s+"?([a-z_]+)"?`)
-	reTableUpdate = regexp.MustCompile(`(?i)\bUPDATE\s+"?([a-z_]+)"?`)
+	reTableUpdate = regexp.MustCompile(`(?i)^\s*UPDATE\s+"?([a-z_]+)"?`)
 )
 
 func extractSQLTable(q string) string {

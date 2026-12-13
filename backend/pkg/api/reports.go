@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"golang-rest-api-template/pkg/auth"
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/models"
 	"gorm.io/gorm"
@@ -32,7 +33,8 @@ import (
 )
 
 type reportRepository struct {
-	DB database.Database
+	DB    database.Database
+	Cache *cache.TenantCache
 }
 
 func NewReportRepository(db database.Database) *reportRepository {
@@ -1424,6 +1426,7 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 			}
 			hash := fmt.Sprintf("%x", sha256.Sum256(snapshot))
 			alreadyFinalized := false
+			finalizedReportID := ""
 			mutationErr := ctxDB.Transaction(func(tx database.Database) error {
 				var reportCard models.ReportCard
 				lookupErr := tx.Where("school_id = ? AND student_id = ? AND semester = ? AND academic_year = ?", *schoolID, enrollment.StudentID, semester, academicYear).First(&reportCard).Error()
@@ -1445,6 +1448,7 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 					if err := tx.Create(&reportCard).Error; err != nil {
 						return err
 					}
+					finalizedReportID = reportCard.ID
 					if err := writeAuditLogChecked(tx, c, models.AuditLog{
 						SchoolID:     schoolID,
 						Action:       "report_finalized",
@@ -1479,6 +1483,7 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 					}).Error; err != nil {
 					return err
 				}
+				finalizedReportID = reportCard.ID
 				if err := writeAuditLogChecked(tx, c, models.AuditLog{
 					SchoolID:     schoolID,
 					Action:       "report_finalized",
@@ -1512,7 +1517,25 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 			}
 			if !alreadyFinalized {
 				finalizedCount++
+				NotifyStudentAndParents(ctxDB, *schoolID, enrollment.StudentID, true, NotificationPayload{
+					Category:   models.NotificationCategoryReportFinalized,
+					Title:      fmt.Sprintf("Rapor Semester %d (%s) telah difinalisasi", semester, academicYear),
+					Body:       fmt.Sprintf("Rapor %s untuk Semester %d Tahun Ajaran %s telah resmi difinalisasi dan siap dilihat.", student.Nama, semester, academicYear),
+					EntityType: "report_card",
+					EntityID:   finalizedReportID,
+					ActionURL:  "/reports",
+					Metadata: map[string]any{
+						"report_card_id":   finalizedReportID,
+						"student_id":       enrollment.StudentID,
+						"academic_year":    academicYear,
+						"semester":         semester,
+						"snapshot_version": 2,
+					},
+				})
 			}
+		}
+		if r.Cache != nil && schoolID != nil {
+			_ = r.Cache.Invalidate(c.Request.Context(), *schoolID, cache.NamespaceDashboard)
 		}
 		c.JSON(http.StatusOK, gin.H{"data": gin.H{"finalized_count": finalizedCount, "snapshot_version": 2}})
 		return
@@ -1591,9 +1614,27 @@ func (r *reportRepository) FinalizeReportCardsByClass(c *gin.Context) {
 		}
 		if !alreadyFinalized {
 			finalizedCount++
+			NotifyStudentAndParents(ctxDB, *schoolID, enrollment.StudentID, true, NotificationPayload{
+				Category:   models.NotificationCategoryReportFinalized,
+				Title:      fmt.Sprintf("Rapor Semester %d (%s) telah difinalisasi", semester, academicYear),
+				Body:       fmt.Sprintf("Rapor Semester %d Tahun Ajaran %s telah resmi difinalisasi dan siap dilihat.", semester, academicYear),
+				EntityType: "report_card",
+				EntityID:   reportCard.ID,
+				ActionURL:  "/reports",
+				Metadata: map[string]any{
+					"report_card_id":   reportCard.ID,
+					"student_id":       enrollment.StudentID,
+					"academic_year":    academicYear,
+					"semester":         semester,
+					"snapshot_version": 1,
+				},
+			})
 		}
 	}
 
+	if r.Cache != nil && schoolID != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), *schoolID, cache.NamespaceDashboard)
+	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"finalized_count": finalizedCount}})
 }
 
@@ -1644,6 +1685,9 @@ func (r *reportRepository) UnlockFinalizedReportCard(c *gin.Context) {
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to unlock report card"})
 		return
+	}
+	if r.Cache != nil && schoolID != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), *schoolID, cache.NamespaceDashboard)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": reportCard})
 }

@@ -607,10 +607,11 @@ type updateCBTExamRequest struct {
 // UpdateExam handles PUT /api/v1/cbt/exams/:id
 func (r *cbtExamRepository) UpdateExam(c *gin.Context) {
 	ctxDB := requestDB(r.DB, c)
-	exam, _, _, ok := loadCBTExamForActor(ctxDB, c, c.Param("id"), true)
+	exam, ta, _, ok := loadCBTExamForActor(ctxDB, c, c.Param("id"), true)
 	if !ok {
 		return
 	}
+	prevStatus := exam.Status
 
 	var req updateCBTExamRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -790,6 +791,23 @@ func (r *cbtExamRepository) UpdateExam(c *gin.Context) {
 	exam.ShowCorrectAnswers = showCorrect
 	exam.Status = status
 	exam.UpdatedAt = now
+
+	if prevStatus != models.CBTExamStatusPublished && exam.Status == models.CBTExamStatusPublished && ta != nil {
+		NotifyClassLearnersAndParents(ctxDB, ta.SchoolID, ta.ClassID, true, NotificationPayload{
+			Category:   models.NotificationCategoryCBTPublished,
+			Title:      "Ujian CBT dijadwalkan: " + exam.Title,
+			Body:       "Ujian CBT baru telah dipublikasikan. Periksa jadwal ujian Anda.",
+			EntityType: "cbt_exam",
+			EntityID:   exam.ID,
+			ActionURL:  "/cbt/" + exam.ID,
+			Metadata: map[string]any{
+				"teaching_assignment_id": ta.ID,
+				"exam_id":                exam.ID,
+				"opens_at":               exam.OpensAt,
+				"closes_at":              exam.ClosesAt,
+			},
+		})
+	}
 
 	c.JSON(http.StatusOK, gin.H{"data": exam})
 }

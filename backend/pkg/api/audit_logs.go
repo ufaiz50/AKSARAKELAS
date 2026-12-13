@@ -55,7 +55,9 @@ func writeAuditLog(db database.Database, c *gin.Context, entry models.AuditLog) 
 }
 
 func writeAuditLogChecked(db database.Database, c *gin.Context, entry models.AuditLog) error {
-	entry.Actor = auditActor(c)
+	if strings.TrimSpace(entry.Actor) == "" {
+		entry.Actor = auditActor(c)
+	}
 	if entry.IPAddress == "" && c != nil && c.Request != nil {
 		ip := strings.TrimSpace(c.ClientIP())
 		if len(ip) > 64 {

@@ -116,6 +116,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   super_admin: ["*"],
   admin: [
     "/dashboard",
+    "/notifications",
     "/kelas",
     "/cbt",
     "/students",
@@ -138,6 +139,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   ],
   kepsek: [
     "/dashboard",
+    "/notifications",
     "/kelas",
     "/cbt",
     "/students",
@@ -150,6 +152,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   ],
   wali_kelas: [
     "/dashboard",
+    "/notifications",
     "/kelas",
     "/cbt",
     "/students",
@@ -161,6 +164,7 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
   ],
   guru_mapel: [
     "/dashboard",
+    "/notifications",
     "/kelas",
     "/cbt",
     "/students",
@@ -170,8 +174,17 @@ const ROLE_ALLOWED_PATHS: Record<CanonicalRole, readonly string[]> = {
     "/reports",
     "/profile",
   ],
-  siswa: ["/dashboard", "/kelas", "/cbt", "/schedules", "/reports", "/profile"],
-  orang_tua: ["/dashboard", "/kelas", "/cbt", "/schedules", "/parent-links", "/reports", "/profile"],
+  siswa: ["/dashboard", "/notifications", "/kelas", "/cbt", "/schedules", "/reports", "/profile"],
+  orang_tua: [
+    "/dashboard",
+    "/notifications",
+    "/kelas",
+    "/cbt",
+    "/schedules",
+    "/parent-links",
+    "/reports",
+    "/profile",
+  ],
 };
 
 export function canAccessPath(role: string | null | undefined, pathname: string): boolean {

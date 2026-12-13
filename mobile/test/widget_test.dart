@@ -23,6 +23,7 @@ import 'package:aksarakelas_mobile/screens/kurmer_report_snapshot_screen.dart';
 import 'package:aksarakelas_mobile/screens/lms_classroom_detail_screen.dart';
 import 'package:aksarakelas_mobile/screens/lms_classrooms_screen.dart';
 import 'package:aksarakelas_mobile/screens/login_screen.dart';
+import 'package:aksarakelas_mobile/screens/notifications_screen.dart';
 import 'package:aksarakelas_mobile/screens/profile_teachers_tab.dart';
 import 'package:aksarakelas_mobile/screens/report_preview_screen.dart';
 import 'package:aksarakelas_mobile/screens/reports_tab.dart';
@@ -4398,6 +4399,484 @@ void main() {
 
       expect(pdfQuery?['paper'], 'f4');
       expect(calledGetPaths, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Fase 4 Slice 4.1: NotificationsScreen & Orang Tua Multi-Child Portal', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      appSession.reset();
+      appSession.schoolProfile = {
+        'school_id': 'sch-smp',
+        'school_name': 'SMPN 1 Nusantara',
+        'jenjang': 'SMP',
+      };
+      appSession.years = [
+        {'id': 'y1', 'year': '2026/2027', 'is_active': true},
+      ];
+      appSession.semesters = [
+        {'id': 's1', 'academic_year_id': 'y1', 'order_no': 1, 'name': 'Ganjil'},
+      ];
+      appSession.selectedYearId = 'y1';
+      appSession.selectedSemesterId = 's1';
+    });
+
+    testWidgets(
+        'NotificationsScreen lists notifications, filters Belum Dibaca, marks single read, and marks all read',
+        (WidgetTester tester) async {
+      final calledRequests = <String>[];
+      var notif1Read = false;
+      var notif2Read = false;
+
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': 'at-siswa',
+        'eraport_refresh_token': 'rt-siswa',
+      });
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          calledRequests.add('${req.method} ${req.url.path}${req.url.hasQuery ? '?${req.url.query}' : ''}');
+          if (req.url.path.endsWith('/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'u-siswa',
+                  'username': 'siswa.rani',
+                  'nama_lengkap': 'Rani Kartika',
+                  'role': 'siswa',
+                  'school_id': 'sch-smp',
+                },
+              }),
+              200,
+            );
+          }
+          if (req.method == 'GET' && req.url.path.endsWith('/notifications')) {
+            final unreadOnly = req.url.queryParameters['unread_only'] == 'true';
+            final all = [
+              {
+                'id': 'notif-1',
+                'category': 'assignment_published',
+                'title': 'Tugas Baru: Aljabar Linear',
+                'body': 'Kumpulkan paling lambat Jumat pukul 21.00.',
+                'action_url': '/kelas/ta-1',
+                'is_read': notif1Read,
+                'created_at': DateTime.now().subtract(const Duration(minutes: 5)).toUtc().toIso8601String(),
+              },
+              {
+                'id': 'notif-2',
+                'category': 'assignment_graded',
+                'title': 'Nilai Tugas Fisika Terbit',
+                'body': 'Anda memperoleh nilai 94 pada Praktikum Gerak.',
+                'action_url': '/kelas/ta-2',
+                'is_read': notif2Read,
+                'created_at': DateTime.now().subtract(const Duration(hours: 2)).toUtc().toIso8601String(),
+              },
+              {
+                'id': 'notif-3',
+                'category': 'report_finalized',
+                'title': 'E-Raport Semester Ganjil Final',
+                'body': 'Rapor resmi telah ditandatangani dan dapat diunduh.',
+                'action_url': '/reports',
+                'is_read': true,
+                'created_at': DateTime.now().subtract(const Duration(days: 2)).toUtc().toIso8601String(),
+              },
+            ];
+            final filtered = unreadOnly ? all.where((e) => e['is_read'] == false).toList() : all;
+            final unreadCount = all.where((e) => e['is_read'] == false).length;
+            return http.Response(
+              jsonEncode({
+                'data': filtered,
+                'meta': {
+                  'offset': 0,
+                  'limit': 20,
+                  'total': filtered.length,
+                  'unread_count': unreadCount,
+                },
+              }),
+              200,
+            );
+          }
+          if (req.method == 'PUT' && req.url.path.endsWith('/notifications/notif-1/read')) {
+            notif1Read = true;
+            return http.Response(
+              jsonEncode({'data': {'id': 'notif-1', 'is_read': true}}),
+              200,
+            );
+          }
+          if (req.method == 'PUT' && req.url.path.endsWith('/notifications/read-all')) {
+            notif1Read = true;
+            notif2Read = true;
+            return http.Response(
+              jsonEncode({'data': {'updated': 1, 'unread_count': 0}}),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      await client.init();
+
+      int? lastReportedUnread;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotificationsScreen(
+            client: client,
+            onUnreadChanged: (n) => lastReportedUnread = n,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Initial load shows all 3 notifications & unread count = 2
+      expect(find.text('Tugas Baru: Aljabar Linear'), findsOneWidget);
+      expect(find.text('Nilai Tugas Fisika Terbit'), findsOneWidget);
+      expect(find.text('E-Raport Semester Ganjil Final'), findsOneWidget);
+      expect(find.text('2 baru'), findsOneWidget);
+      expect(lastReportedUnread, 2);
+
+      // 2. Filter buttons meet 48dp minimum touch target
+      final unreadTab = find.byKey(const Key('notif-filter-unread'));
+      expect(tester.getSize(unreadTab).height, greaterThanOrEqualTo(48));
+
+      // 3. Switch to Belum Dibaca -> only unread items rendered
+      await tester.tap(unreadTab);
+      await tester.pumpAndSettle();
+      expect(find.text('Tugas Baru: Aljabar Linear'), findsOneWidget);
+      expect(find.text('Nilai Tugas Fisika Terbit'), findsOneWidget);
+      expect(find.text('E-Raport Semester Ganjil Final'), findsNothing);
+
+      // 4. Tap first unread notification -> marks single read & removes from Belum Dibaca
+      await tester.tap(find.byKey(const Key('notif-item-notif-1')));
+      await tester.pumpAndSettle();
+      expect(notif1Read, isTrue);
+      expect(find.text('Tugas Baru: Aljabar Linear'), findsNothing);
+      expect(find.text('1 baru'), findsOneWidget);
+      expect(lastReportedUnread, 1);
+
+      // 5. Tap Tandai Semua Dibaca -> marks remaining read & shows empty state in Belum Dibaca
+      await tester.tap(find.byKey(const Key('notif-mark-all-btn')));
+      await tester.pumpAndSettle();
+      expect(notif2Read, isTrue);
+      expect(lastReportedUnread, 0);
+      expect(find.text('Semua notifikasi sudah dibaca'), findsOneWidget);
+      expect(
+        calledRequests.any((r) => r.startsWith('PUT /api/v1/notifications/notif-1/read')),
+        isTrue,
+      );
+      expect(
+        calledRequests.any((r) => r.startsWith('PUT /api/v1/notifications/read-all')),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        'Token session blocks NotificationsScreen and NotificationBellButton from calling /notifications',
+        (WidgetTester tester) async {
+      final calledPaths = <String>[];
+      final headerB64 = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payloadB64 = base64Url.encode(utf8.encode(jsonEncode({
+        'role': 'siswa',
+        'student_id': 'stu-tok-1',
+        'school_id': 'sch-smp',
+        'token_scope': 'lms_class',
+        'exp': DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000,
+      })));
+      final fakeJwt = '$headerB64.$payloadB64.sig';
+
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': fakeJwt,
+        'eraport_student_session': jsonEncode({
+          'student_id': 'stu-tok-1',
+          'student_name': 'Sesi Token Siswa',
+          'class_id': 'cls-7a',
+          'session_id': 'sess-1',
+          'session_title': 'Sesi Kelas',
+          'session_type': 'lms_class',
+          'token_scope': 'lms_class',
+          'expires_at': DateTime.now().add(const Duration(hours: 2)).toUtc().toIso8601String(),
+        }),
+      });
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          calledPaths.add(req.url.path);
+          return http.Response('forbidden', 403);
+        }),
+      );
+      await client.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              NotificationBellButton(client: client),
+              Expanded(child: NotificationsScreen(client: client)),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('notification-bell')), findsNothing);
+      expect(calledPaths, isEmpty);
+    });
+
+    testWidgets(
+        'DashboardTab for orang_tua renders multi-child switcher and switches child overview via GET /portal/parent/overview?student_id=...',
+        (WidgetTester tester) async {
+      final requestedStudentIds = <String?>[];
+      final storage = _FakeTokenStorage({
+        'eraport_access_token': 'at-ortu',
+        'eraport_refresh_token': 'rt-ortu',
+      });
+
+      final childrenPayload = [
+        {
+          'student_id': 'stu-1',
+          'nama': 'Alya Putri',
+          'nis': '2026001',
+          'class_name': 'VIII-A',
+          'relationship': 'ibu',
+          'is_primary': true,
+        },
+        {
+          'student_id': 'stu-2',
+          'nama': 'Bagas Pratama',
+          'nis': '2026002',
+          'class_name': 'VII-B',
+          'relationship': 'ibu',
+          'is_primary': false,
+        },
+      ];
+
+      Map<String, dynamic> overviewFor(String sid) {
+        if (sid == 'stu-2') {
+          return {
+            'student': {
+              'id': 'stu-2',
+              'nama': 'Bagas Pratama',
+              'nis': '2026002',
+              'class_name': 'VII-B',
+              'fase': 'D',
+            },
+            'term': {'academic_year': '2026/2027', 'semester_order': 1},
+            'today_schedule': [
+              {
+                'id': 'sch-2',
+                'teaching_assignment_id': 'ta-ipa-7b',
+                'subject_title': 'IPA Terpadu',
+                'teacher_name': 'Pak Budi',
+                'day_of_week': 1,
+                'start_time': '08:00',
+                'end_time': '09:30',
+              },
+            ],
+            'upcoming_assignments': [
+              {
+                'id': 'asgn-2',
+                'teaching_assignment_id': 'ta-ipa-7b',
+                'subject_title': 'IPA Terpadu',
+                'title': 'Observasi Ekosistem Kolam',
+                'assessment_category': 'formatif',
+                'max_score': 100,
+                'due_at': '2026-12-20T12:00:00Z',
+                'submission_status': 'not_submitted',
+                'is_overdue': false,
+              },
+            ],
+            'upcoming_cbt_exams': <dynamic>[],
+            'recent_grades': [
+              {
+                'source': 'cbt_exam',
+                'entity_id': 'ex-2',
+                'teaching_assignment_id': 'ta-ipa-7b',
+                'subject_title': 'IPA Terpadu',
+                'title': 'Kuis Sel Hewan',
+                'score': 88,
+                'max_score': 100,
+                'graded_at': '2026-12-10T10:00:00Z',
+              },
+            ],
+            'attendance_summary': {'hadir': 42, 'sakit': 2, 'izin': 1, 'alfa': 0},
+            'finalized_reports': [
+              {
+                'report_card_id': 'rc-2',
+                'academic_year': '2025/2026',
+                'semester': 2,
+                'snapshot_version': 2,
+              },
+            ],
+            'unread_notifications': 1,
+          };
+        }
+        return {
+          'student': {
+            'id': 'stu-1',
+            'nama': 'Alya Putri',
+            'nis': '2026001',
+            'class_name': 'VIII-A',
+            'fase': 'D',
+          },
+          'term': {'academic_year': '2026/2027', 'semester_order': 1},
+          'today_schedule': [
+            {
+              'id': 'sch-1',
+              'teaching_assignment_id': 'ta-mat-8a',
+              'subject_title': 'Matematika',
+              'teacher_name': 'Ibu Sari',
+              'day_of_week': 1,
+              'start_time': '07:30',
+              'end_time': '09:00',
+            },
+          ],
+          'upcoming_assignments': [
+            {
+              'id': 'asgn-1',
+              'teaching_assignment_id': 'ta-mat-8a',
+              'subject_title': 'Matematika',
+              'title': 'Latihan Persamaan Garis',
+              'assessment_category': 'sumatif',
+              'max_score': 100,
+              'due_at': '2026-12-18T12:00:00Z',
+              'submission_status': 'submitted',
+              'is_overdue': false,
+            },
+          ],
+          'upcoming_cbt_exams': [
+            {
+              'id': 'ex-1',
+              'teaching_assignment_id': 'ta-mat-8a',
+              'subject_title': 'Matematika',
+              'title': 'SAS Matematika Ganjil',
+              'duration_minutes': 60,
+              'opens_at': '2026-12-19T01:00:00Z',
+              'closes_at': '2026-12-19T03:00:00Z',
+              'attempt_status': 'not_started',
+            },
+          ],
+          'recent_grades': [
+            {
+              'source': 'lms_assignment',
+              'entity_id': 'asgn-prev',
+              'teaching_assignment_id': 'ta-mat-8a',
+              'subject_title': 'Matematika',
+              'title': 'Ulangan Bab Relasi',
+              'score': 95,
+              'max_score': 100,
+              'graded_at': '2026-12-09T10:00:00Z',
+            },
+          ],
+          'attendance_summary': {'hadir': 45, 'sakit': 1, 'izin': 0, 'alfa': 0},
+          'finalized_reports': [
+            {
+              'report_card_id': 'rc-1',
+              'academic_year': '2025/2026',
+              'semester': 2,
+              'snapshot_version': 2,
+            },
+          ],
+          'unread_notifications': 3,
+        };
+      }
+
+      final client = ApiClient(
+        tokenStorage: storage,
+        httpClient: MockClient((req) async {
+          if (req.url.path.endsWith('/me')) {
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'id': 'u-ortu',
+                  'username': 'ibu.alya',
+                  'nama_lengkap': 'Ibu Alya',
+                  'role': 'orang_tua',
+                  'school_id': 'sch-smp',
+                },
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/notifications')) {
+            return http.Response(
+              jsonEncode({
+                'data': <dynamic>[],
+                'meta': {'offset': 0, 'limit': 1, 'total': 0, 'unread_count': 3},
+              }),
+              200,
+            );
+          }
+          if (req.url.path.endsWith('/portal/parent/overview')) {
+            final requested = req.url.queryParameters['student_id'];
+            requestedStudentIds.add(requested);
+            final activeId = (requested != null && requested.isNotEmpty) ? requested : 'stu-1';
+            return http.Response(
+              jsonEncode({
+                'data': {
+                  'children': childrenPayload,
+                  'selected_student_id': activeId,
+                  'overview': overviewFor(activeId),
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      await client.init();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DashboardTab(client: client),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Primary child (Alya Putri) is active and her overview is rendered
+      expect(find.byKey(const Key('child-switcher')), findsOneWidget);
+      final child2Chip = find.byKey(const Key('child-chip-stu-2'));
+      expect(child2Chip, findsOneWidget);
+      expect(tester.getSize(child2Chip).height, greaterThanOrEqualTo(48));
+
+      await tester.scrollUntilVisible(
+        find.text('Latihan Persamaan Garis'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Latihan Persamaan Garis'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Lihat Rapor Anak'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Lihat Rapor Anak'), findsOneWidget);
+
+      // Scroll back up to child switcher & switch to Bagas Pratama (stu-2)
+      await tester.scrollUntilVisible(
+        child2Chip,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(child2Chip);
+      await tester.pumpAndSettle();
+
+      expect(requestedStudentIds, [null, 'stu-2']);
+
+      await tester.scrollUntilVisible(
+        find.text('Observasi Ekosistem Kolam'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Observasi Ekosistem Kolam'), findsOneWidget);
+      expect(find.text('Latihan Persamaan Garis'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

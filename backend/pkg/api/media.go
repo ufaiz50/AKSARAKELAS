@@ -520,6 +520,12 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 		return true
 	case models.MediaScopeSchoolStamp, models.MediaScopeHeadmasterSign, models.MediaScopeCoverDocx:
 		return actor.Role == auth.RoleWaliKelas
+	case models.MediaScopeReportExport, models.MediaScopeLegerExport:
+		// System-generated export artifacts must always be bound to a background_job
+		// and are strictly accessible only to oversight roles (above) or the job creator.
+		if strings.ToLower(strings.TrimSpace(obj.OwnerEntityType)) != "background_job" || obj.OwnerEntityID == nil || strings.TrimSpace(*obj.OwnerEntityID) == "" {
+			return false
+		}
 	}
 
 	// Object-level ownership enforcement
@@ -585,6 +591,17 @@ func canAccessMediaObject(db database.Database, actor ActorContext, obj models.M
 			return true
 		case "assignment_submission":
 			return canAccessAssignmentSubmissionByID(db, actor, obj.SchoolID, ownerID)
+		case "background_job":
+			// Oversight roles (super_admin/admin/kepsek) already returned true above.
+			// Students and parents may never download bulk school/class exports.
+			if actor.UserID == "" || actor.Role == auth.RoleSiswa || actor.Role == auth.RoleOrangTua {
+				return false
+			}
+			var job models.BackgroundJob
+			if err := db.Where("id = ? AND school_id = ?", ownerID, obj.SchoolID).First(&job).Error(); err != nil {
+				return false
+			}
+			return strings.TrimSpace(job.CreatedByUserID) == actor.UserID
 		case "cbt_question":
 			if auth.IsTeacherRole(actor.Role) {
 				return true
@@ -714,7 +731,7 @@ func (r *mediaRepository) Stream(c *gin.Context) {
 	c.Header("Cache-Control", "private, max-age=300")
 	disposition := "attachment"
 	switch obj.Scope {
-	case models.MediaScopeLMSMaterial, models.MediaScopeAssignment, models.MediaScopeCoverDocx:
+	case models.MediaScopeLMSMaterial, models.MediaScopeAssignment, models.MediaScopeCoverDocx, models.MediaScopeReportExport, models.MediaScopeLegerExport:
 		disposition = "attachment"
 	default:
 		switch strings.ToLower(strings.TrimSpace(obj.MimeType)) {

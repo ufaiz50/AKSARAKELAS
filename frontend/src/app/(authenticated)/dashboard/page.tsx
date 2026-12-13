@@ -12,11 +12,16 @@ import {
   getTodayIsoDayOfWeek,
 } from "@/lib/jenjang";
 import type { EntityId, ListResponse } from "@/types/api";
-import type { ClassSchedule, ParentStudentLink, TeachingAssignment } from "@/types/academic_ops";
-import type { ClassItem } from "@/types/class";
+import type { ClassSchedule, TeachingAssignment } from "@/types/academic_ops";
+import type { ParentPortalOverview, StudentPortalOverview } from "@/types/portal";
 import { subjectLabel } from "@/types/subject";
 import { teacherDisplayName } from "@/types/teacher";
 import { useSchool } from "@/context/school-context";
+import {
+  ParentChildSwitcher,
+  PortalOverviewSkeleton,
+  PortalOverviewView,
+} from "@/components/portal/portal-overview-view";
 import {
   AlertTriangle,
   ArrowRight,
@@ -201,7 +206,10 @@ export default function DashboardPage() {
   const { selectedSchoolId, schoolProfile, schoolJenjang, isSdSmpSma } = useSchool();
   const role = auth.getRole();
   const username = auth.getUsername();
+  const isTokenSession = auth.isTokenSession();
+  const isCbtExamSession = auth.isCbtExamSession();
   const [checklistFilter, setChecklistFilter] = useState<"incomplete" | "all">("incomplete");
+  const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
 
   const isSuperAdmin = role === "super_admin";
   const schoolQuery =
@@ -214,11 +222,16 @@ export default function DashboardPage() {
       : "";
 
   const isStaffDashboard =
-    role === "super_admin" ||
-    role === "admin" ||
-    role === "kepsek" ||
-    role === "wali_kelas" ||
-    role === "guru_mapel";
+    !isTokenSession &&
+    !isCbtExamSession &&
+    (role === "super_admin" ||
+      role === "admin" ||
+      role === "kepsek" ||
+      role === "wali_kelas" ||
+      role === "guru_mapel");
+
+  const isStudentPortal = role === "siswa" && !isTokenSession && !isCbtExamSession;
+  const isParentPortal = role === "orang_tua" && !isTokenSession && !isCbtExamSession;
 
   const summaryQuery = useQuery({
     queryKey: ["dashboard", "summary", selectedSchoolId, role ?? "", username ?? ""],
@@ -227,12 +240,9 @@ export default function DashboardPage() {
       (await api.get<{ data: DashboardSummary }>(`/dashboard/summary${schoolQuery}`)).data.data,
   });
 
-  // Schedules query for teacher, student, and parent dashboards
+  // Schedules query for teacher dashboards only (siswa/orang_tua use unified portal endpoint)
   const needsScheduleWidget =
-    role === "wali_kelas" ||
-    role === "guru_mapel" ||
-    role === "siswa" ||
-    role === "orang_tua";
+    !isTokenSession && !isCbtExamSession && (role === "wali_kelas" || role === "guru_mapel");
 
   const schedulesQuery = useQuery({
     queryKey: ["dashboard", "schedules", selectedSchoolId, role ?? "", username ?? ""],
@@ -244,7 +254,7 @@ export default function DashboardPage() {
 
   const assignmentsQuery = useQuery({
     queryKey: ["dashboard", "teaching-assignments", selectedSchoolId, role ?? "", username ?? ""],
-    enabled: role === "guru_mapel" || role === "siswa",
+    enabled: !isTokenSession && !isCbtExamSession && role === "guru_mapel",
     queryFn: async () =>
       (
         await api.get<ListResponse<TeachingAssignment>>(
@@ -253,18 +263,23 @@ export default function DashboardPage() {
       ).data.data ?? [],
   });
 
-  const studentClassesQuery = useQuery({
-    queryKey: ["dashboard", "student-classes", role ?? "", username ?? ""],
-    enabled: role === "siswa",
+  const studentPortalQuery = useQuery({
+    queryKey: ["portal", "student", "overview", username ?? ""],
+    enabled: isStudentPortal,
     queryFn: async () =>
-      (await api.get<ListResponse<ClassItem>>("/classes?offset=0&limit=50")).data.data ?? [],
+      (await api.get<{ data: StudentPortalOverview }>("/portal/student/overview")).data.data,
   });
 
-  const parentLinksQuery = useQuery({
-    queryKey: ["dashboard", "parent-links-me", username ?? ""],
-    enabled: role === "orang_tua",
-    queryFn: async () =>
-      (await api.get<{ data: ParentStudentLink[] }>("/parent-links/me")).data.data ?? [],
+  const parentPortalQuery = useQuery({
+    queryKey: ["portal", "parent", "overview", username ?? "", selectedChildId ?? ""],
+    enabled: isParentPortal,
+    queryFn: async () => {
+      const qs = selectedChildId
+        ? `?student_id=${encodeURIComponent(selectedChildId)}`
+        : "";
+      return (await api.get<{ data: ParentPortalOverview }>(`/portal/parent/overview${qs}`)).data
+        .data;
+    },
   });
 
   const data = summaryQuery.data;
@@ -285,9 +300,138 @@ export default function DashboardPage() {
     kepsek: "Ringkasan supervisi keterisian nilai, kesiapan rapor per rombel, dan operasional sekolah.",
     wali_kelas: "Pantau progres kelengkapan nilai, kehadiran, dan jadwal kelas ampuan Anda.",
     guru_mapel: "Ringkasan mata pelajaran yang diampu dan jadwal mengajar pekan ini.",
-    siswa: "Pantau jadwal pelajaran harian, daftar mata pelajaran, dan akses rapor semester.",
-    orang_tua: "Pantau anak tertaut, jadwal pelajaran kelas, dan rapor resmi semester.",
+    siswa: "Pantau jadwal pelajaran harian, tugas mendatang, ujian CBT, nilai, dan rapor semester.",
+    orang_tua: "Pantau anak tertaut, kehadiran, tugas, nilai, dan rapor resmi semester.",
   };
+
+  const resolvedSchoolName =
+    schoolProfile?.school_name || schoolProfile?.name || "Aksara Kelas";
+
+  if (isStudentPortal) {
+    if (studentPortalQuery.isLoading) {
+      return <PortalOverviewSkeleton />;
+    }
+    if (studentPortalQuery.isError || !studentPortalQuery.data) {
+      return (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-900">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-rose-600" />
+              <div>
+                <h2 className="text-sm font-bold text-rose-950">
+                  Gagal memuat Portal Siswa
+                </h2>
+                <p className="mt-0.5 text-xs text-rose-800">
+                  Silakan muat ulang untuk mengambil jadwal, tugas, nilai, dan arsip rapor terbaru.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void studentPortalQuery.refetch()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+            >
+              <RefreshCw className="size-3.5" /> Muat Ulang
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <PortalOverviewView
+        overview={studentPortalQuery.data}
+        mode="siswa"
+        schoolName={resolvedSchoolName}
+        schoolJenjang={schoolJenjang ?? undefined}
+      />
+    );
+  }
+
+  if (isParentPortal) {
+    if (parentPortalQuery.isLoading && !parentPortalQuery.data) {
+      return <PortalOverviewSkeleton />;
+    }
+    if (parentPortalQuery.isError || !parentPortalQuery.data) {
+      return (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-900">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-rose-600" />
+              <div>
+                <h2 className="text-sm font-bold text-rose-950">
+                  Gagal memuat Portal Orang Tua
+                </h2>
+                <p className="mt-0.5 text-xs text-rose-800">
+                  Silakan muat ulang untuk mengambil ringkasan akademik anak tertaut.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void parentPortalQuery.refetch()}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+            >
+              <RefreshCw className="size-3.5" /> Muat Ulang
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const parentData = parentPortalQuery.data;
+    const childrenList = parentData.children ?? [];
+    const activeChildId = parentData.selected_student_id || selectedChildId || "";
+
+    if (childrenList.length === 0 || !parentData.overview) {
+      return (
+        <div className="space-y-6">
+          <header className="rounded-2xl border border-[#E7DFD3] bg-white px-6 py-5 shadow-xs">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[#1C1917]">
+              Portal Orang Tua
+            </h1>
+            <p className="mt-1 text-sm text-[#57534E]">
+              {resolvedSchoolName} · Pantau perkembangan akademik, kehadiran, dan rapor anak Anda.
+            </p>
+          </header>
+          <section className="rounded-2xl border border-dashed border-[#E7DFD3] bg-white px-6 py-12 text-center shadow-xs">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-[#FDBA74] bg-[#FFF3EB]">
+              <Link2 className="size-5 text-[#C2410C]" />
+            </div>
+            <h2 className="mt-3 font-display text-lg font-bold text-[#1C1917]">
+              Belum Ada Anak Tertaut
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#78716C]">
+              Akun Orang Tua Anda belum ditautkan dengan peserta didik. Hubungi Admin Sekolah untuk
+              menautkan data anak agar jadwal, tugas, nilai, dan rapor dapat dipantau di sini.
+            </p>
+            <Link
+              href="/parent-links"
+              className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+            >
+              Lihat Tautan Orang Tua <ArrowRight className="size-3.5" />
+            </Link>
+          </section>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5">
+        <ParentChildSwitcher
+          childrenList={childrenList}
+          selectedStudentId={activeChildId}
+          onSelectChild={(nextId) => setSelectedChildId(nextId)}
+          isFetching={parentPortalQuery.isFetching}
+        />
+        <PortalOverviewView
+          overview={parentData.overview}
+          mode="orang_tua"
+          schoolName={resolvedSchoolName}
+          schoolJenjang={schoolJenjang ?? undefined}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -296,7 +440,7 @@ export default function DashboardPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#1C1917] sm:text-[1.65rem]">
-              {schoolProfile?.school_name || schoolProfile?.name || "Aksara Kelas"}
+              {resolvedSchoolName}
             </h1>
             {schoolJenjang && (
               <span className="rounded-md border border-[#FDBA74] bg-[#FFF3EB] px-2.5 py-0.5 text-xs font-bold text-[#9A3412]">
@@ -323,24 +467,7 @@ export default function DashboardPage() {
       </header>
 
       {/* Role-specific Views */}
-      {role === "siswa" ? (
-        <StudentDashboardView
-          classes={studentClassesQuery.data ?? []}
-          assignments={assignmentsQuery.data ?? []}
-          schedules={schedulesQuery.data ?? []}
-          isLoading={
-            studentClassesQuery.isLoading ||
-            assignmentsQuery.isLoading ||
-            schedulesQuery.isLoading
-          }
-        />
-      ) : role === "orang_tua" ? (
-        <ParentDashboardView
-          links={parentLinksQuery.data ?? []}
-          schedules={schedulesQuery.data ?? []}
-          isLoading={parentLinksQuery.isLoading || schedulesQuery.isLoading}
-        />
-      ) : summaryQuery.isLoading ? (
+      {summaryQuery.isLoading ? (
         <DashboardSkeleton />
       ) : summaryQuery.isError ? (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-rose-900">
@@ -570,153 +697,6 @@ function SubjectTeacherDashboardView({
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function StudentDashboardView({
-  classes,
-  assignments,
-  schedules,
-  isLoading,
-}: {
-  classes: ClassItem[];
-  assignments: TeachingAssignment[];
-  schedules: ClassSchedule[];
-  isLoading: boolean;
-}) {
-  if (isLoading) return <DashboardSkeleton />;
-  const primaryClass = classes[0];
-
-  return (
-    <div className="space-y-5">
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
-          <div className="text-xs font-medium text-[#78716C]">Kelas Aktif</div>
-          <div className="mt-1 text-xl font-bold text-[#1C1917]">
-            {primaryClass?.name ?? "Belum terdaftar rombel"}
-          </div>
-          {primaryClass && (
-            <div className="mt-1 text-xs text-[#57534E]">
-              {primaryClass.grade_level != null ? `Kelas ${primaryClass.grade_level}` : primaryClass.level}
-              {primaryClass.fase ? ` · Fase ${primaryClass.fase}` : ""}
-              {primaryClass.jurusan ? ` · ${primaryClass.jurusan}` : ""}
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
-          <div className="text-xs font-medium text-[#78716C]">Mata Pelajaran Semester Ini</div>
-          <div className="mt-1 text-xl font-bold text-[#9A3412] tabular-nums">
-            {assignments.length} Mapel
-          </div>
-          <div className="mt-1 text-xs text-[#78716C] tabular-nums">
-            {schedules.length} sesi terjadwal per minggu
-          </div>
-        </div>
-
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E7DFD3] bg-white p-5">
-          <div>
-            <div className="text-xs font-medium text-[#78716C]">Rapor Semester</div>
-            <div className="mt-1 text-sm font-semibold text-[#1C1917]">
-              Pratinjau &amp; unduh rapor resmi Anda
-            </div>
-          </div>
-          <Link
-            href="/reports"
-            className="mt-3 inline-flex min-h-9 w-fit items-center gap-1.5 rounded-xl bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
-          >
-            Buka Rapor Saya <ArrowRight className="size-3.5" />
-          </Link>
-        </div>
-      </div>
-
-      <TodayScheduleWidget schedules={schedules} title="Jadwal Pelajaran Hari Ini" />
-
-      {assignments.length > 0 && (
-        <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
-          <h2 className="mb-3 text-base font-bold text-[#1C1917]">Mata Pelajaran &amp; Guru</h2>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {assignments.map((ta) => (
-              <div
-                key={ta.id}
-                className="rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] px-3.5 py-3"
-              >
-                <div className="text-sm font-semibold text-[#1C1917]">
-                  {subjectLabel(ta.subject)}
-                </div>
-                <div className="mt-0.5 text-xs text-[#78716C]">
-                  {ta.teacher ? teacherDisplayName(ta.teacher) : "-"}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function ParentDashboardView({
-  links,
-  schedules,
-  isLoading,
-}: {
-  links: ParentStudentLink[];
-  schedules: ClassSchedule[];
-  isLoading: boolean;
-}) {
-  if (isLoading) return <DashboardSkeleton />;
-
-  return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-[#E7DFD3] bg-white p-5">
-        <div className="mb-3.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Link2 className="size-4.5 text-teal-600" />
-            <h2 className="text-base font-bold text-[#1C1917]">Anak Tertaut ({links.length})</h2>
-          </div>
-          <Link
-            href="/parent-links"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A3412] hover:text-[#7C2D12]"
-          >
-            Detail Anak <ArrowRight className="size-3.5" />
-          </Link>
-        </div>
-
-        {links.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#E7DFD3] bg-[#FAF7F2] px-4 py-6 text-center text-sm text-[#78716C]">
-            Belum ada data anak yang ditautkan ke akun Orang Tua Anda. Hubungi Admin Sekolah.
-          </div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {links.map((link) => (
-              <div
-                key={link.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[#E7DFD3] bg-[#FAF7F2] p-4"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-bold text-[#1C1917]">
-                    {link.student?.nama ?? "Siswa"}
-                  </div>
-                  <div className="mt-0.5 text-xs text-[#57534E]">
-                    {link.student?.class?.name ? `Kelas ${link.student.class.name}` : "Belum ada kelas"}
-                    {link.student?.nis ? ` · NIS ${link.student.nis}` : ""}
-                  </div>
-                </div>
-                <Link
-                  href="/reports"
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412]"
-                >
-                  Rapor <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <TodayScheduleWidget schedules={schedules} title="Jadwal Pelajaran Anak Hari Ini" />
     </div>
   );
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -36,9 +36,46 @@ type WorkspaceTab =
   | "attendance"
   | "tokens";
 
+function parseWorkspaceTab(raw: string | null, isStaffRead: boolean): WorkspaceTab | null {
+  const normalized = (raw ?? "").trim().toLowerCase();
+  switch (normalized) {
+    case "stream":
+    case "materials":
+    case "assignments":
+    case "cbt":
+    case "gradebook":
+    case "attendance":
+      return normalized;
+    case "tokens":
+      return isStaffRead ? "tokens" : null;
+    default:
+      return null;
+  }
+}
+
+function ClassroomWorkspaceFallback() {
+  return (
+    <div className="flex min-h-64 items-center justify-center rounded-2xl border border-[#E7DFD3] bg-white">
+      <Loader2 className="mr-2 size-5 animate-spin text-[#C2410C]" />
+      <span className="text-sm font-semibold text-slate-600">Memuat ruang Kelas Virtual...</span>
+    </div>
+  );
+}
+
 export default function ClassroomWorkspacePage() {
+  return (
+    <Suspense fallback={<ClassroomWorkspaceFallback />}>
+      <ClassroomWorkspaceContent />
+    </Suspense>
+  );
+}
+
+function ClassroomWorkspaceContent() {
   const params = useParams<{ taId: string }>();
   const taId = typeof params?.taId === "string" ? params.taId : "";
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const role = auth.getRole();
   const isSuperAdmin = role === "super_admin";
@@ -49,7 +86,30 @@ export default function ClassroomWorkspacePage() {
   const isStaffRead = !isLearner;
   const canSyncReport = isAdminLike(role) || role === "wali_kelas";
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("materials");
+  const tabParam = searchParams.get("tab");
+  const requestedTab = parseWorkspaceTab(tabParam, isStaffRead);
+  const syncKey = `${taId}|${tabParam ?? ""}|${isStaffRead ? "1" : "0"}`;
+
+  const [activeTabState, setActiveTabState] = useState<WorkspaceTab>(
+    () => requestedTab ?? "materials",
+  );
+  const [syncedKey, setSyncedKey] = useState<string>(syncKey);
+
+  if (syncKey !== syncedKey) {
+    setSyncedKey(syncKey);
+    setActiveTabState(requestedTab ?? "materials");
+  }
+
+  const activeTab: WorkspaceTab =
+    activeTabState === "tokens" && !isStaffRead ? "materials" : activeTabState;
+
+  const handleSelectTab = (nextTab: WorkspaceTab) => {
+    if (nextTab === activeTab) return;
+    setActiveTabState(nextTab);
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.set("tab", nextTab);
+    router.replace(`${pathname}?${nextParams.toString()}`, { scroll: false });
+  };
 
   const classroomQuery = useQuery({
     queryKey: ["lms-classroom", taId],
@@ -60,12 +120,7 @@ export default function ClassroomWorkspacePage() {
   });
 
   if (classroomQuery.isLoading) {
-    return (
-      <div className="flex min-h-64 items-center justify-center rounded-2xl border border-[#E7DFD3] bg-white">
-        <Loader2 className="mr-2 size-5 animate-spin text-[#C2410C]" />
-        <span className="text-sm font-semibold text-slate-600">Memuat ruang Kelas Virtual...</span>
-      </div>
-    );
+    return <ClassroomWorkspaceFallback />;
   }
 
   if (classroomQuery.isError || !classroomQuery.data) {
@@ -163,7 +218,7 @@ export default function ClassroomWorkspacePage() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSelectTab(tab.id)}
                 className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                   active
                     ? "bg-[#C2410C] text-white"

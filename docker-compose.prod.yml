@@ -1,0 +1,124 @@
+# ==============================================================================
+# Aksara Kelas — Production Hardening Overlay (2–4 vCPU VPS)
+# ==============================================================================
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile prod up -d --build
+#
+# Hardens the base docker-compose.yml stack without breaking local dev ports:
+#   - Removes direct host port exposure on db, redis, backend, and frontend
+#     (only Caddy publishes 80/443 on the host).
+#   - Enables Redis authentication (--requirepass) and bounded LRU memory cap.
+#   - Forces ENV=production, COOKIE_SECURE=true, worker concurrency & payment
+#     gateway env vars on backend.
+#   - Configures bounded JSON log rotation (max 20m x 5 files) and 2–4 vCPU
+#     container CPU/memory limits across all production services.
+# ==============================================================================
+
+x-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  frontend:
+    ports: !reset []
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 512M
+        reservations:
+          cpus: "0.15"
+          memory: 128M
+
+  backend:
+    ports: !reset []
+    environment:
+      - ENV=production
+      - COOKIE_SECURE=true
+      - COOKIE_SAMESITE=${COOKIE_SAMESITE:-lax}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,127.0.0.1/32}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production .env}
+      - JOB_WORKER_CONCURRENCY=${JOB_WORKER_CONCURRENCY:-2}
+      # Billing & Payment Gateway (Fase 4)
+      - PAYMENT_PROVIDER=${PAYMENT_PROVIDER:-}
+      - PAYMENT_MOCK_WEBHOOK_SECRET=${PAYMENT_MOCK_WEBHOOK_SECRET:-}
+      - MIDTRANS_SERVER_KEY=${MIDTRANS_SERVER_KEY:-}
+      - MIDTRANS_IS_PRODUCTION=${MIDTRANS_IS_PRODUCTION:-true}
+      - XENDIT_SECRET_KEY=${XENDIT_SECRET_KEY:-}
+      - XENDIT_CALLBACK_TOKEN=${XENDIT_CALLBACK_TOKEN:-}
+      - TRIPAY_API_KEY=${TRIPAY_API_KEY:-}
+      - TRIPAY_PRIVATE_KEY=${TRIPAY_PRIVATE_KEY:-}
+      - TRIPAY_MERCHANT_CODE=${TRIPAY_MERCHANT_CODE:-}
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1024M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+
+  db:
+    ports: !reset []
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+
+  redis:
+    ports: !reset []
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production .env}
+      - REDISCLI_AUTH=${REDIS_PASSWORD:?REDIS_PASSWORD must be set in production .env}
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        umask 077
+        escaped_pw=$$(printf '%s' "$$REDIS_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        printf 'requirepass "%s"\nmaxmemory 256mb\nmaxmemory-policy allkeys-lru\nappendonly yes\n' "$$escaped_pw" > /tmp/redis.conf
+        unset REDIS_PASSWORD escaped_pw
+        if [ "$$(id -u)" = "0" ] && command -v su-exec >/dev/null 2>&1; then
+          chown redis:redis /tmp/redis.conf
+          chown -R redis:redis /data 2>/dev/null || true
+          exec su-exec redis redis-server /tmp/redis.conf
+        fi
+        exec redis-server /tmp/redis.conf
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 384M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+
+  caddy:
+    environment:
+      - APP_DOMAIN=${APP_DOMAIN:-aksarakelas.my.id}
+      - ACME_EMAIL=${ACME_EMAIL:-admin@aksarakelas.my.id}
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.1"
+          memory: 64M

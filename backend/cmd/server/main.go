@@ -6,6 +6,7 @@ import (
 	"golang-rest-api-template/pkg/api"
 	"golang-rest-api-template/pkg/auth"
 	"golang-rest-api-template/pkg/database"
+	"golang-rest-api-template/pkg/middleware"
 	"golang-rest-api-template/pkg/storage"
 	"log"
 	"net/http"
@@ -63,6 +64,10 @@ func runServer(ctx context.Context, srv *http.Server, db database.Database, logg
 
 	var wg sync.WaitGroup
 	api.StartRefreshTokenPruner(prunerCtx, db, logger, &wg)
+	if db != nil {
+		bgWorker := api.NewBackgroundJobWorker(db, middleware.NewOptionalRedisClient(), logger)
+		bgWorker.Start(prunerCtx, &wg)
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

@@ -1,29 +1,37 @@
 {
-    email admin@aksarakelas.my.id
+	email {$ACME_EMAIL:admin@aksarakelas.my.id}
 }
-aksarakelas.my.id {
-    encode zstd gzip
-    handle /api/* {
-        reverse_proxy aksarakelas-backend:8080
-    }
-    handle /docs* {
-        reverse_proxy aksarakelas-backend:8080
-    }
-    handle /openapi.yaml {
-        reverse_proxy aksarakelas-backend:8080
-    }
-    handle {
-        reverse_proxy aksarakelas-frontend:3000
-    }
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        X-Frame-Options "SAMEORIGIN"
-        -Server
-    }
-    log {
-        output stdout
-        format console
-    }
+
+{$APP_DOMAIN:aksarakelas.my.id} {
+	encode zstd gzip
+
+	request_body {
+		max_size 20MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle /health {
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
 }

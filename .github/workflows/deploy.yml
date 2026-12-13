@@ -36,13 +36,22 @@ jobs:
           done
 
       - name: Setup SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+          if [ -n "${VPS_SSH_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "${VPS_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Secret VPS_SSH_KNOWN_HOSTS is not set; falling back to ssh-keyscan (TOFU). Pin host keys in VPS_SSH_KNOWN_HOSTS to prevent MITM."
+            ssh-keyscan -H "${VPS_HOST}" > ~/.ssh/known_hosts
+          fi
           chmod 644 ~/.ssh/known_hosts
 
       - name: Rsync project files to VPS
@@ -52,17 +61,129 @@ jobs:
             -e "ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes" \
             --exclude '.git' \
             --exclude '.env' \
+            --exclude 'backups' \
             --exclude 'data/uploads' \
             --exclude 'node_modules' \
             --exclude 'mobile' \
             ./ ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/home/ubuntu/aksarakelas/
 
-      - name: Start services on VPS
+      - name: Run optional pre-deploy encrypted PostgreSQL backup on VPS
+        env:
+          REQUIRE_PREDEPLOY_BACKUP: ${{ vars.REQUIRE_PREDEPLOY_BACKUP || 'false' }}
+        run: |
+          set -euo pipefail
+          REQ_FLAG="false"
+          if [ "${REQUIRE_PREDEPLOY_BACKUP:-false}" = "true" ]; then
+            REQ_FLAG="true"
+          fi
+          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} \
+            "REQUIRE_PREDEPLOY_BACKUP=${REQ_FLAG} bash -s" <<'REMOTE_EOF'
+          set -euo pipefail
+          cd /home/ubuntu/aksarakelas
+
+          if [ ! -f ./scripts/backup_postgres.sh ]; then
+            echo "::warning::Skipping pre-deploy backup: scripts/backup_postgres.sh not found."
+            exit 0
+          fi
+
+          chmod +x ./scripts/backup_postgres.sh ./scripts/restore_postgres.sh 2>/dev/null || true
+
+          GH_REQUIRE_PREDEPLOY_BACKUP="${REQUIRE_PREDEPLOY_BACKUP:-false}"
+          if [ -f .env ]; then
+            set -a
+            # shellcheck disable=SC1091
+            . ./.env
+            set +a
+          fi
+          if [ "${GH_REQUIRE_PREDEPLOY_BACKUP}" = "true" ] || [ "${REQUIRE_PREDEPLOY_BACKUP:-false}" = "true" ]; then
+            REQUIRE_PREDEPLOY_BACKUP="true"
+          else
+            REQUIRE_PREDEPLOY_BACKUP="false"
+          fi
+
+          PG_CONT="${PG_CONTAINER:-aksarakelas-postgres}"
+          if [ "$(docker inspect -f '{{.State.Running}}' "${PG_CONT}" 2>/dev/null || echo false)" != "true" ]; then
+            echo "Skipping pre-deploy backup: container ${PG_CONT} is not currently running (first deploy)."
+            exit 0
+          fi
+
+          if [ -z "${BACKUP_AGE_PUBLIC_KEY:-}" ] && [ -z "${BACKUP_ENCRYPTION_KEY:-}" ]; then
+            if [ "${REQUIRE_PREDEPLOY_BACKUP}" = "true" ]; then
+              echo "::error::Pre-deploy backup required (REQUIRE_PREDEPLOY_BACKUP=true) on running DB (${PG_CONT}), but neither BACKUP_AGE_PUBLIC_KEY nor BACKUP_ENCRYPTION_KEY is configured in .env."
+              exit 1
+            fi
+            echo "::warning::Skipping pre-deploy backup on running DB (${PG_CONT}): neither BACKUP_AGE_PUBLIC_KEY nor BACKUP_ENCRYPTION_KEY is configured in .env. Set encryption keys (or REQUIRE_PREDEPLOY_BACKUP=true to enforce)."
+            exit 0
+          fi
+
+          echo "Running pre-deploy encrypted PostgreSQL backup..."
+          if [ -z "${BACKUP_LOCAL_DIR:-}" ] && [ -z "${BACKUP_RCLONE_REMOTE:-}" ] && [ -z "${BACKUP_S3_BUCKET:-}" ]; then
+            ./scripts/backup_postgres.sh --local-dir /home/ubuntu/aksarakelas-backups
+          else
+            ./scripts/backup_postgres.sh
+          fi
+          REMOTE_EOF
+
+      - name: Deploy production stack on VPS
         run: |
           set -euo pipefail
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
-            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} \
-            "cd /home/ubuntu/aksarakelas && docker compose up -d --build && docker compose ps"
+            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} 'bash -s' <<'REMOTE_EOF'
+          set -euo pipefail
+          cd /home/ubuntu/aksarakelas
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile prod up -d --build
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile prod ps
+          REMOTE_EOF
+
+      - name: Verify backend /health and frontend HTTP 200 on VPS
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes \
+            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} 'bash -s' <<'REMOTE_EOF'
+          set -euo pipefail
+          cd /home/ubuntu/aksarakelas
+
+          MAX_RETRIES=24
+          SLEEP_SECONDS=5
+          BACKEND_OK="false"
+          FRONTEND_OK="false"
+          CADDY_OK="false"
+
+          for attempt in $(seq 1 "${MAX_RETRIES}"); do
+            if docker exec aksarakelas-backend wget -S -O /dev/null http://127.0.0.1:8080/health 2>&1 | grep -qE 'HTTP/[0-9.]+ 200'; then
+              BACKEND_OK="true"
+            else
+              BACKEND_OK="false"
+            fi
+
+            if docker exec aksarakelas-frontend wget -S -O /dev/null http://127.0.0.1:3000/ 2>&1 | grep -qE 'HTTP/[0-9.]+ 200'; then
+              FRONTEND_OK="true"
+            else
+              FRONTEND_OK="false"
+            fi
+
+            if [ "$(docker inspect -f '{{.State.Running}}' aksarakelas-caddy 2>/dev/null || echo false)" = "true" ]; then
+              CADDY_OK="true"
+            else
+              CADDY_OK="false"
+            fi
+
+            echo "Health probe attempt ${attempt}/${MAX_RETRIES}: backend=${BACKEND_OK} frontend=${FRONTEND_OK} caddy=${CADDY_OK}"
+            if [ "${BACKEND_OK}" = "true" ] && [ "${FRONTEND_OK}" = "true" ] && [ "${CADDY_OK}" = "true" ]; then
+              echo "All production services are healthy."
+              exit 0
+            fi
+            sleep "${SLEEP_SECONDS}"
+          done
+
+          echo "::error::Deployment health verification failed after ${MAX_RETRIES} attempts (backend=${BACKEND_OK}, frontend=${FRONTEND_OK}, caddy=${CADDY_OK})."
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile prod ps
+          docker logs --tail 50 aksarakelas-backend || true
+          docker logs --tail 50 aksarakelas-frontend || true
+          docker logs --tail 50 aksarakelas-caddy || true
+          exit 1
+          REMOTE_EOF
 
       - name: Prune dangling images and old build cache on VPS
         run: |

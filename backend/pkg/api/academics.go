@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/models"
 
@@ -15,7 +17,8 @@ import (
 )
 
 type academicRepository struct {
-	DB database.Database
+	DB    database.Database
+	Cache *cache.TenantCache
 }
 
 func NewAcademicRepository(db database.Database) *academicRepository {
@@ -50,6 +53,14 @@ func (r *academicRepository) deactivateOtherSemesters(schoolID *string, keepID s
 	r.DB.Model(&models.Semester{}).Where("school_id = ? AND id <> ?", *schoolID, keepID).Updates(map[string]interface{}{"is_active": false})
 }
 
+func (r *academicRepository) invalidateAcademicCaches(c *gin.Context, schoolID *string) {
+	if r.Cache == nil || schoolID == nil || strings.TrimSpace(*schoolID) == "" {
+		return
+	}
+	_ = r.Cache.Invalidate(c.Request.Context(), *schoolID, cache.NamespaceAcademics)
+	_ = r.Cache.Invalidate(c.Request.Context(), *schoolID, cache.NamespaceDashboard)
+}
+
 func (r *academicRepository) ListAcademicYears(c *gin.Context) {
 	schoolID, _, ok := requireTenant(c)
 	if !ok {
@@ -58,6 +69,18 @@ func (r *academicRepository) ListAcademicYears(c *gin.Context) {
 	offset, limit, ok := parsePagination(c)
 	if !ok {
 		return
+	}
+	type cachedYearsPayload struct {
+		Data  []models.AcademicYear `json:"data"`
+		Total int64                 `json:"total"`
+	}
+	cacheSubkey := fmt.Sprintf("years:%d:%d", offset, limit)
+	if r.Cache != nil && schoolID != nil && strings.TrimSpace(*schoolID) != "" {
+		var cached cachedYearsPayload
+		if r.Cache.GetJSON(c.Request.Context(), *schoolID, cache.NamespaceAcademics, cacheSubkey, &cached) {
+			c.JSON(http.StatusOK, gin.H{"data": cached.Data, "meta": gin.H{"offset": offset, "limit": limit, "total": cached.Total, "count": len(cached.Data)}})
+			return
+		}
 	}
 	query := r.DB.Model(&models.AcademicYear{})
 	if schoolID != nil {
@@ -72,6 +95,9 @@ func (r *academicRepository) ListAcademicYears(c *gin.Context) {
 	if err := query.Offset(offset).Limit(limit).Order("created_at desc").Find(&rows).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to fetch academic years"})
 		return
+	}
+	if r.Cache != nil && schoolID != nil && strings.TrimSpace(*schoolID) != "" {
+		_ = r.Cache.SetJSON(c.Request.Context(), *schoolID, cache.NamespaceAcademics, cacheSubkey, cachedYearsPayload{Data: rows, Total: total}, 5*time.Minute)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": rows, "meta": gin.H{"offset": offset, "limit": limit, "total": total, "count": len(rows)}})
 }
@@ -103,6 +129,7 @@ func (r *academicRepository) CreateAcademicYear(c *gin.Context) {
 	if input.IsActive {
 		r.deactivateOtherAcademicYears(schoolID, input.ID)
 	}
+	r.invalidateAcademicCaches(c, schoolID)
 	c.JSON(http.StatusCreated, gin.H{"data": input})
 }
 
@@ -134,6 +161,7 @@ func (r *academicRepository) UpdateAcademicYear(c *gin.Context) {
 	if input.IsActive {
 		r.deactivateOtherAcademicYears(schoolID, row.ID)
 	}
+	r.invalidateAcademicCaches(c, schoolID)
 	c.JSON(http.StatusOK, gin.H{"data": row})
 }
 
@@ -188,6 +216,7 @@ func (r *academicRepository) DeleteAcademicYear(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete academic year"})
 		return
 	}
+	r.invalidateAcademicCaches(c, effectiveSchoolID)
 	c.Status(http.StatusNoContent)
 }
 
@@ -200,6 +229,18 @@ func (r *academicRepository) ListSemesters(c *gin.Context) {
 	if !ok {
 		return
 	}
+	type cachedSemestersPayload struct {
+		Data  []models.Semester `json:"data"`
+		Total int64             `json:"total"`
+	}
+	cacheSubkey := fmt.Sprintf("semesters:%d:%d", offset, limit)
+	if r.Cache != nil && schoolID != nil && strings.TrimSpace(*schoolID) != "" {
+		var cached cachedSemestersPayload
+		if r.Cache.GetJSON(c.Request.Context(), *schoolID, cache.NamespaceAcademics, cacheSubkey, &cached) {
+			c.JSON(http.StatusOK, gin.H{"data": cached.Data, "meta": gin.H{"offset": offset, "limit": limit, "total": cached.Total, "count": len(cached.Data)}})
+			return
+		}
+	}
 	query := r.DB.Model(&models.Semester{})
 	if schoolID != nil {
 		query = query.Where("school_id = ?", *schoolID)
@@ -208,6 +249,9 @@ func (r *academicRepository) ListSemesters(c *gin.Context) {
 	query.Count(&total)
 	var rows []models.Semester
 	query.Offset(offset).Limit(limit).Order("created_at desc").Find(&rows)
+	if r.Cache != nil && schoolID != nil && strings.TrimSpace(*schoolID) != "" {
+		_ = r.Cache.SetJSON(c.Request.Context(), *schoolID, cache.NamespaceAcademics, cacheSubkey, cachedSemestersPayload{Data: rows, Total: total}, 5*time.Minute)
+	}
 	c.JSON(http.StatusOK, gin.H{"data": rows, "meta": gin.H{"offset": offset, "limit": limit, "total": total, "count": len(rows)}})
 }
 
@@ -247,6 +291,7 @@ func (r *academicRepository) CreateSemester(c *gin.Context) {
 	if input.IsActive {
 		r.deactivateOtherSemesters(schoolID, input.ID)
 	}
+	r.invalidateAcademicCaches(c, schoolID)
 	c.JSON(http.StatusCreated, gin.H{"data": input})
 }
 
@@ -287,6 +332,7 @@ func (r *academicRepository) UpdateSemester(c *gin.Context) {
 	if input.IsActive {
 		r.deactivateOtherSemesters(schoolID, row.ID)
 	}
+	r.invalidateAcademicCaches(c, schoolID)
 	c.JSON(http.StatusOK, gin.H{"data": row})
 }
 
@@ -341,5 +387,6 @@ func (r *academicRepository) DeleteSemester(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete semester"})
 		return
 	}
+	r.invalidateAcademicCaches(c, effectiveSchoolID)
 	c.Status(http.StatusNoContent)
 }

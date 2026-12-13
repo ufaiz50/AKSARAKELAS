@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"golang-rest-api-template/pkg/cache"
 	"golang-rest-api-template/pkg/database"
 	"golang-rest-api-template/pkg/models"
 	"io"
@@ -18,7 +19,8 @@ import (
 )
 
 type schoolRepository struct {
-	DB database.Database
+	DB    database.Database
+	Cache *cache.TenantCache
 }
 
 func NewSchoolRepository(db database.Database) *schoolRepository {
@@ -458,6 +460,11 @@ func (r *schoolRepository) UpdateSchool(c *gin.Context) {
 		AfterJSON:  auditJSON(school),
 	})
 
+	if r.Cache != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceSchoolProfile)
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceDashboard)
+	}
+
 	c.JSON(http.StatusOK, gin.H{"data": school})
 }
 
@@ -730,6 +737,11 @@ func (r *schoolRepository) RenewSchoolSubscription(c *gin.Context) {
 		"paid_at":            createdInvoice.PaidAt,
 		"paid_by":            createdInvoice.PaidBy,
 		"created_by":         createdInvoice.CreatedBy,
+	}
+
+	if r.Cache != nil {
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceSchoolProfile)
+		_ = r.Cache.Invalidate(c.Request.Context(), school.ID, cache.NamespaceDashboard)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
